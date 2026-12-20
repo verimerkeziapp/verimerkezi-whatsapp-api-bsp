@@ -2,8 +2,8 @@
   "info": {
     "_postman_id": "b6f1d2a0-2191-4c3e-9a51-0219000000a1",
     "name": "Veri Merkezi — WhatsApp Business API",
-    "description": "Resmî Postman koleksiyonu — Veri Merkezi WhatsApp Business API, sürüm 2.36.1 (20.12.2026).\nBelgeler, OpenAPI, SDK'lar ve bu koleksiyon aynı sürümdedir. 71 uç (+ HEAD /media/{media_id}), 11 klasör.\n\n## Kurulum\n1. Koleksiyonu Postman'e import edin\n2. Koleksiyon değişkenlerini doldurun:\n   - `api_key`: vmk_live_... veya vmk_test_... (panel/api)\n   - `phone_number_id`: bağlı WhatsApp numaranızın ID'si\n   - `test_recipient`: kendi test numaranız\n3. Hazırsınız! Kimlik doğrulama koleksiyon düzeyinde Bearer {{api_key}}.\n\n## Webhook olayları\n35 olay; '*' aboneliği klasik 12 olayı kapsar, diğerleri açıkça seçilmeli.\nv2.33.0 — Click-to-WhatsApp (CTWA) reklam referralı: müşteri bir Meta reklamına/gönderisine tıklayıp sohbeti başlattığında ilk `message.received` olayında ve `GET /messages` yanıtında `data.referral` = { source_url, source_id, source_type, headline, body, media_type, image_url, video_url, thumbnail_url, ctwa_clid, welcome_message } dolu gelir; diğer mesajlarda null.\nv2.34.0 — `message.content_available`: Meta bir mesajı `131060` (\"message currently unavailable\") / `type: unsupported` yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik + CTWA `referral` 1-2 sn sonra aynı `wamid` ile bu olayda gelir. `message.content_available` / `message.received` / `*` olaylarına abone olan tüm webhook'lar alır.\n\nv2.36.1 — CTWA Dönüşümleri (Conversions API for Business Messaging): Click-to-WhatsApp satışlarını Meta'ya bildirin — POST /conversions (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), GET /conversions, GET /conversions/click. Kapsamlar: conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.\n\n## Dokümantasyon\nhttps://api.verimerkezi.app/referans/ · OpenAPI: https://api.verimerkezi.app/sdk/openapi.yaml.txt",
-    "version": "2.36.1",
+    "description": "Resmî Postman koleksiyonu — Veri Merkezi WhatsApp Business API, sürüm 2.37.0 (20.12.2026).\nBelgeler, OpenAPI, SDK'lar ve bu koleksiyon aynı sürümdedir. 71 uç (+ HEAD /media/{media_id}), 11 klasör.\n\n## Kurulum\n1. Koleksiyonu Postman'e import edin\n2. Koleksiyon değişkenlerini doldurun:\n   - `api_key`: vmk_live_... veya vmk_test_... (panel/api)\n   - `phone_number_id`: bağlı WhatsApp numaranızın ID'si\n   - `test_recipient`: kendi test numaranız\n3. Hazırsınız! Kimlik doğrulama koleksiyon düzeyinde Bearer {{api_key}}.\n\n## Webhook olayları\n35 olay; '*' aboneliği klasik 12 olayı kapsar, diğerleri açıkça seçilmeli.\nv2.33.0 — Click-to-WhatsApp (CTWA) reklam referralı: müşteri bir Meta reklamına/gönderisine tıklayıp sohbeti başlattığında ilk `message.received` olayında ve `GET /messages` yanıtında `data.referral` = { source_url, source_id, source_type, headline, body, media_type, image_url, video_url, thumbnail_url, ctwa_clid, welcome_message } dolu gelir; diğer mesajlarda null.\nv2.34.0 — `message.content_available`: Meta bir mesajı `131060` (\"message currently unavailable\") / `type: unsupported` yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik + CTWA `referral` 1-2 sn sonra aynı `wamid` ile bu olayda gelir. `message.content_available` / `message.received` / `*` olaylarına abone olan tüm webhook'lar alır.\n\nv2.36.1 — CTWA Dönüşümleri (Conversions API for Business Messaging): Click-to-WhatsApp satışlarını Meta'ya bildirin — POST /conversions (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), GET /conversions, GET /conversions/click. Kapsamlar: conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.\n\n## Dokümantasyon\nhttps://api.verimerkezi.app/referans/ · OpenAPI: https://api.verimerkezi.app/sdk/openapi.yaml.txt",
+    "version": "2.37.0",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -199,7 +199,7 @@
                 }
               }
             },
-            "description": "Kapsam: profile:write. wa_id (telefon) veya user_id (BSUID) zorunlu. 202 döner ve privacy.erasure_completed olayı yayınlanır. İdempotent."
+            "description": "Kapsam: profile:write. wa_id (telefon) veya user_id (BSUID) zorunlu. 202 döner ve privacy.erasure_completed olayı yayınlanır. İdempotent. 2.37.0: gövdeye \"scope\": \"number\" eklerseniz yalnız phone_number_id ile verilen numaranın kayıtları silinir; verilmezse (account) kişinin hesaptaki bütün kayıtları silinir."
           }
         }
       ]
@@ -1170,7 +1170,7 @@
                 }
               ]
             },
-            "description": "Kapsam: contacts:read. limit 1-200, cursor ile sayfalama."
+            "description": "Kapsam: contacts:read. limit 1-200, cursor ile sayfalama. 2.37.0: süzgeçsiz çağrı hesap genelindeki çıkışları (scope account) verir; ?phone_number_id= ya da ?waba_id= eklerseniz yalnız o işletmeye yapılan çıkışlar (scope business) döner."
           }
         },
         {

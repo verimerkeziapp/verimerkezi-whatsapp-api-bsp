@@ -1,6 +1,6 @@
 # 16 · Bağlantı Oturumları (müşterilerinize numara bağlatın)
 
-> API 2.36.1 · Güncel ve tam sürüm: <https://api.verimerkezi.app/baglanti-oturumlari.html> · Referans: <https://api.verimerkezi.app/referans/connect-sessions.html>
+> API 2.37.0 · Güncel ve tam sürüm: <https://api.verimerkezi.app/baglanti-oturumlari.html> · Referans: <https://api.verimerkezi.app/referans/connect-sessions.html>
 
 Yazılımınızı kullanan işletmelerin kendi WhatsApp numaralarını bağlaması gerekiyorsa, onları Veri Merkezi paneline göndermeniz gerekmez. Sunucunuz bir **bağlantı oturumu** açar, yazılımınız müşterinize Veri Merkezi bağlantı penceresini gösterir, müşteri adımları tamamlar ve numara **sizin hesabınıza** eklenir. Müşteriniz için ayrı üyelik açılmaz; numaranın mesajları sizin API anahtarınızla gönderilir ve sizin mesaj kredinizden düşer.
 
@@ -170,6 +170,7 @@ Kendi müşterilerinizle aranızdaki sözleşmede WhatsApp kullanımına ilişki
 | Numara başka bir Veri Merkezi hesabında etkin | Bağlantı reddedilir (`last_error.code`: `number_owned_by_other_account`). Numara önce o hesaptan ayrılmalıdır. |
 | Müşteri pencereyi yarıda kapattı | `onClose` çağrılır. Oturum açık kalır; aynı adres süresi dolana kadar yeniden açılabilir. |
 | Müşteri aynı numarayı ikinci kez bağladı | Çift kayıt oluşmaz; mevcut numara yeniden yetkilendirilir. |
+| Müşterinizin seçtiği numara yetki verilen WhatsApp hesabında bulunamadı | Hiçbir numara bağlanmaz (`number_not_available`); müşteriniz Meta adımlarını yeniden tamamlar. İşletmenin diğer numaraları kendiliğinden bağlanmaz. Numara seçimi hiç gelmediyse ve işletmede birden fazla numara varsa da sonuç aynıdır; tek numaralı işletmede o numara bağlanır. |
 | Hesabınızda numara hakkı sınırı var | Sınır doluysa bağlantı reddedilir (`line_limit_reached`). Varsayılan olarak numara sınırı yoktur. |
 | Numarayı sonradan ayırmak istiyorsunuz | `POST /numbers/{phone_number_id}/detach` kullanın. Oturumu iptal etmek bağlı numarayı ayırmaz. |
 
@@ -225,19 +226,93 @@ Webhook aboneliği hesap düzeyindedir: bütün numaralarınızın olayları ayn
 
 | Kaynak | Davranış | Ne yapmalısınız |
 |---|---|---|
-| Mesaj kredisi | Tek havuz. Bütün numaraların gönderimi aynı bakiyeden düşer; bakiye biterse hepsi `insufficient_credits` alır. | `credit.low` olayını izleyin. Müşteri başına tüketimi kendi sayacınızla ya da `GET /reports/summary` içindeki numara kırılımıyla izleyin. |
-| Hız sınırı | Anahtar ve hesap başınadır, numara başına değil. Bütün numaralar aynı dakikalık bütçeyi paylaşır. | Toplu gönderimleri kuyruğa alın; `429` yanıtında `Retry-After` süresince bekleyin. Daha yüksek sınır için bize yazın. |
-| Kişi rehberi | `GET /contacts` hesap genelidir; aynı telefon tek kayıttır. Müşterilerinizin kişileri bu listede ayrılmaz. | Müşteri başına kişi listesini kendi tarafınızda tutun. |
-| Abonelikten çıkanlar | Bir kişi numaralarınızdan birine RET yazdığında kayıt hesap genelinde tutulur. `contact.opt_out_changed` olayındaki `phone_number_id`, kişinin hangi numaraya yazdığını gösterir. | Olayı dinleyin ve pazarlama gönderiminden önce kendi listenizi denetleyin. |
-| API anahtarı | Hesaptaki bütün numaralara erişir. | Anahtarı yalnız kendi sunucunuzda tutun; müşterilerinize vermeyin. |
+| Mesaj kredisi | Tek havuz. Bütün numaraların gönderimi aynı bakiyeden düşer; bakiye biterse hepsi `insufficient_credits` alır. | `credit.low` olayını izleyin. Numara başına tüketimi `GET /credit/usage` → `by_number` ile okuyun; bir müşterinizin havuzu tüketmesini önlemek için numaraya aylık sınır koyun (aşağıda). |
+| Kişi rehberi | `GET /contacts` hesap genelidir; aynı telefon tek kayıttır. | Bir işletmenin kişilerini `GET /contacts?phone_number_id=…` ile ayırın (o numarayla konuşması olanlar). |
+| API anahtarı | Varsayılan olarak hesaptaki bütün numaralara erişir. | Anahtarı yalnız kendi sunucunuzda tutun. Bir müşterinize ya da alt sisteme anahtar verecekseniz numaraya kısıtlayın (aşağıda). |
 | Hesap ayarları | `PATCH /account/settings` bütün numaralara uygulanır. | Tek numara için `PATCH /numbers/{phone_number_id}/settings` kullanın. |
 | Bildirimler | Şablon onayı, numara durumu ve kalite bildirimleri hesap sahibine, yani size gelir. | Müşterinize iletmeniz gerekenleri webhook olaylarından üretin. |
 
 Medya yüklerken (`POST /media`) dosyayı gönderimi yapacak numarayla yükleyin; `GET /media?phone_number_id=…` bir numaranın medyasını listeler.
 
+### Abonelikten çıkış işletme bazındadır
+
+Bağlantı oturumuyla bağlanan bir numaraya RET yazan kişi yalnız o işletmenin listesinden çıkar. Aynı kişi hesabınızdaki başka bir işletmenin müşterisiyse o işletme mesaj göndermeye devam edebilir. Aynı işletme hesabına (WABA) bağlı numaralar tek liste paylaşır.
+
+- `contact.opt_out_changed` olayı `scope: "business"` ve işletmenin `waba_id` değeriyle gelir.
+- Bir işletmenin listesi: `GET /contacts/opted-out?phone_number_id=…`
+- RET alt bilgili pazarlama şablonunu çıkış yapmış kişiye gönderirseniz `422 recipient_opted_out` alırsınız; kredi düşmez.
+- Engellenmiş (şikâyet eden ya da elle engellenen) kişiye hiçbir şablon gönderilmez; bilgilendirme ve doğrulama şablonları çıkıştan etkilenmez.
+- Aynı `Idempotency-Key` ile tekrarlanan başarılı gönderim, kişi arada çıkmış olsa da ilk yanıtı döndürür. `recipient_opted_out` kalıcı hatadır; yeniden denemeyin.
+- Kişi aynı işletmeye ONAY yazarsa yalnız o işletmenin kaydı kalkar. İşletme kaydı yoksa ama kişinin hesap geneli eski bir çıkışı varsa ONAY o kaydı kaldırır.
+
+> **Not:** Panelden bağladığınız numaralarda çıkış hesap genelindedir (`scope: "account"`) ve bütün numaralarınızda geçerlidir. Panelden bağlı numaralarınız da ayrı işletmelere aitse işletme bazlı çıkışı hesabınız için açmamızı isteyebilirsiniz.
+
+### Numaraya kredi sınırı
+
+Kredi tek havuzdur; bir müşterinizin havuzu tüketmesini numaraya aylık sınır koyarak önlersiniz:
+
+```bash
+curl -X PATCH "https://api.verimerkezi.app/wa/numbers/1234567890/settings" \
+  -H "Authorization: Bearer $VM_API_KEY" -H "Content-Type: application/json" \
+  -d '{"credit_limit_monthly": 5000}'
+```
+
+Sayaç numaranın o ayki bütün net kredi harcamasını sayar (panelden yapılan gönderimler dahil). Sınıra ulaşınca o numaranın API gönderimleri ve arama izni istekleri `402 number_credit_limit_reached` döner; panelden yapılan gönderimler ve diğer numaralarınız etkilenmez. Sınır yumuşaktır: aynı anda gelen isteklerde birkaç mesaj kadar aşılabilir. Sayaç her ayın 1'inde sıfırlanır; `null` sınırı kaldırır. Güncel durum `GET /numbers` yanıtındaki `credit_limit_monthly` ve `credit_used_this_month` alanlarındadır. Kredi hareketlerini numaraya göre `GET /credit/transactions?phone_number_id=…` ile dökebilirsiniz.
+
+### Hız sınırı numara sayısıyla büyür
+
+Hesabınızdaki her ek etkin numara dakikalık sınırı %20 artırır, en çok 4 kat. Örneğin 6 numarada sınır 2 katıdır. Tek bir numara, gönderimde hesap bütçesinin büyümemiş değerinden (dakikada 300) fazlasını kullanamaz; böylece yoğun bir müşteriniz diğerlerinin payını tüketmez. Numara sınırı aşılırsa `429` yanıtı `X-RateLimit-Scope: number` başlığıyla gelir ve yalnız o numara bekler.
+
+### Numaraya kısıtlı API anahtarı
+
+Panelde **Geliştirici › API anahtarları › Numara kısıtı** ile bir anahtarı seçtiğiniz numaralara bağlayabilirsiniz. Kısıtlı anahtar:
+
+- Mesajlaşma ve okuma içindir: mesaj gönderir, okundu işaretler, medya yükler, arama başlatır, dönüşüm bildirir ve kendi numarasının mesaj, medya, kişi, arama, dönüşüm ve şablon listelerini okur. `GET /numbers` yalnız izinli numaraları döndürür.
+- Her istekte `phone_number_id` değerini ucun belgelenen yerinde (sorgu ya da gövde) vermek zorundadır; şablon listesinde ve çıkanlar listesinde `waba_id` de olur. Belirtilmezse `403 phone_number_id_required`, izinsiz numara için `403 number_not_allowed` döner. `number_id` takma adı ve dizi biçimli değer kabul edilmez.
+- Yönetim uçlarını kullanamaz (`403 key_restricted`): şablon ve form oluşturma, güncelleme, silme, eşitleme; numara ayarı ve numara ayırma; profil güncelleme; raporlar.
+- Hesap geneli uçları kullanamaz (`403 key_restricted`): kredi, webhook, hesap ayarı, bağlantı oturumu.
+- KVKK silmesini yalnız kendi numarası kapsamında yapar.
+- İstek gövdesi en çok 1 MB olabilir.
+
+| İşlem | Kısıtlı anahtar |
+|---|---|
+| `POST /messages`, `POST /messages/read`, `POST /media`, `POST /calls`, `POST /calls/permission-request`, `POST /conversions`, `POST /privacy/erasure` | Gövdede izinli `phone_number_id` ile |
+| `GET /messages`, `GET /media`, `GET /contacts`, `GET /app-contacts`, `GET /calls`, `GET /calls/permission`, `GET /conversions` | Sorguda izinli `phone_number_id` ile |
+| `GET /templates`, `GET /contacts/opted-out` | Sorguda izinli `phone_number_id` ya da `waba_id` ile |
+| `GET /templates/{id}`, `GET /media/{id}`, arama eylemleri (`/calls/{call_id}/…`) | Kayıt izinli numaraya ya da işletmeye aitse |
+| `GET /numbers/{phone_number_id}/…`, `GET /profile/{phone_number_id}` | İzinli numara için, yalnız okuma |
+| `GET /me`, `GET /numbers`, `GET /health` | Serbest |
+| Diğer bütün uçlar | `403 key_restricted` |
+
+Yönetim ve hesap geneli işlemler için kısıtsız anahtarınızı kullanmaya devam edin.
+
+### Webhook aboneliğini numaraya süzme
+
+Her müşteriniz için ayrı bir adrese teslim istiyorsanız aboneliği numaralara süzün:
+
+```bash
+curl -X POST "https://api.verimerkezi.app/wa/webhooks" \
+  -H "Authorization: Bearer $VM_API_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "Müşteri 4821", "url": "https://ornek.com/wa/4821", "events": ["*"], "phone_number_ids": ["1234567890"]}'
+```
+
+Süzgeçli abonelik yalnız o numaraların olaylarını ve o numaraların işletme hesabına ait şablon olaylarını alır. `credit.low` gibi numara taşımayan olaylar yalnız süzgeçsiz aboneliklere gider.
+
+### KVKK silmesini tek işletmeyle sınırlama
+
+Bir müşterinizin müşterisi silinme talep ettiğinde yalnız o işletmenin kayıtlarını silmek için `scope: "number"` kullanın. Kişinin hesabınızdaki diğer işletmelerle yazışmaları korunur.
+
+```bash
+curl -X POST "https://api.verimerkezi.app/wa/privacy/erasure" \
+  -H "Authorization: Bearer $VM_API_KEY" -H "Content-Type: application/json" \
+  -d '{"wa_id": "905550000000", "phone_number_id": "1234567890", "scope": "number"}'
+```
+
+Numara kapsamında o numaranın mesajları, konuşması, aramaları, uygulama rehberi kaydı, webhook teslim gövdeleri ve saklanan gönderim yanıtları silinir. `scope` verilmezse eskisi gibi kişinin hesabınızdaki bütün kayıtları silinir.
+
 ### Müşteriniz ayrılırsa
 
-`POST /numbers/{phone_number_id}/detach` numarayı hesabınızdan ayırır. Müşteriniz numarasını başka bir yerde kullanacaksa `purge_messages: true` ile ayırın; kayıtlar en geç 24 saatte silinir ve geri alınamaz. Kayıtları silinmemiş bir numara başka bir Veri Merkezi hesabına bağlanamaz.
+`POST /numbers/{phone_number_id}/detach` numarayı hesabınızdan ayırır. Numaranın saklı erişim anahtarı silinir; işletme hesabında bize bağlı başka numara kalmadıysa Meta'daki uygulama aboneliği de kaldırılır (yanıttaki `meta` nesnesi). Numara Meta'da çalışmaya devam eder. Müşteriniz numarasını başka bir yerde kullanacaksa `purge_messages: true` ile ayırın; kayıtlar en geç 24 saatte silinir ve geri alınamaz. Kayıtları silinmemiş bir numara başka bir Veri Merkezi hesabına bağlanamaz.
 
 ## Sınırlar
 

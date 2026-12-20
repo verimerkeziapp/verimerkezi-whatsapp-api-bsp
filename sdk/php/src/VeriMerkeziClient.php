@@ -13,6 +13,7 @@
  * v1.9.0 — 2026-09-23 — şablon yönetimi + webhook aboneliği + kredi olayları
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı: hesap ayarları, KVKK saklama/silme,
  *   sandbox gelen mesaj, webhook secret döndürme
+ * v2.37.0 — 2026-12-20 — Çok işletmeli hesaplar: abonelikten çıkış işletme bazında (contact.opt_out_changed → scope, waba_id; listOptedOutContacts), privacyErasure scope ('account' | 'number'), listContacts ve listConversions için numara süzgeci, createWebhook için numara süzgeci (phone_number_ids), numberSettings → credit_limit_monthly, detachNumber yanıtında meta. Yeni hatalar: recipient_opted_out (422), number_credit_limit_reached (402), number_not_allowed / phone_number_id_required / key_restricted (403, numaraya kısıtlı anahtar). Geriye dönük uyumlu.
  * v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; listTemplates'e phone_number_id / waba_id, listMedia'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
  * v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. createConnectSession, getConnectSession, listConnectSessions, cancelConnectSession eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
  * v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): sendConversion() ile Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), listConversions() ve ctwaClick() eklendi. Yeni kapsamlar conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.
@@ -38,7 +39,7 @@ namespace VeriMerkezi;
 
 class VeriMerkeziClient
 {
- public const VERSION = '2.36.1';
+ public const VERSION = '2.37.0';
 
  private string $apiKey;
  private string $baseUrl;
@@ -166,12 +167,24 @@ class VeriMerkeziClient
  ]);
  }
 
- public function listContacts(?string $cursor = null, int $limit = 50, ?string $search = null): array
+ /** $phoneNumberId (v2.37.0): yalnız o numarayla konuşması olan kişiler (çok işletmeli hesapta bir işletmenin kişileri). */
+ public function listContacts(?string $cursor = null, int $limit = 50, ?string $search = null, ?string $phoneNumberId = null): array
  {
  $query = ['limit' => $limit];
  if ($cursor) $query['cursor'] = $cursor;
  if ($search) $query['q'] = $search;
+ if ($phoneNumberId) $query['phone_number_id'] = $phoneNumberId;
  return $this->get('/contacts?' . http_build_query($query));
+ }
+
+ /**
+  * Abonelikten çıkanlar (v2.37.0). Süzgeçsiz: hesap genelindeki çıkışlar (scope 'account').
+  * $filtre: phone_number_id ya da waba_id (yalnız o işletmeye yapılan çıkışlar, scope 'business'), since, cursor, limit.
+  */
+ public function listOptedOutContacts(array $filtre = []): array
+ {
+ $query = array_filter($filtre + ['limit' => 50], fn ($v) => $v !== null && $v !== '');
+ return $this->get('/contacts/opted-out?' . http_build_query($query));
  }
 
  public function createContact(string $phone, string $name, array $extra = []): array
@@ -196,9 +209,9 @@ class VeriMerkeziClient
  return $this->post('/conversions', $body);
  }
 
- public function listConversions(int $limit = 25): array
+ public function listConversions(int $limit = 25, ?string $phoneNumberId = null): array
  {
- return $this->get('/conversions?' . http_build_query(['limit' => $limit]));
+ return $this->get('/conversions?' . http_build_query(array_filter(['limit' => $limit, 'phone_number_id' => $phoneNumberId], fn ($v) => $v !== null)));
  }
 
  public function ctwaClick(string $phoneNumberId, string $to): array
@@ -390,9 +403,10 @@ class VeriMerkeziClient
  }
 
  /** KVKK silme/unutulma — waId (telefon) veya userId (BSUID) zorunlu. 202 + privacy.erasure_completed olayı. */
- public function privacyErasure(?string $waId = null, ?string $userId = null, ?string $phoneNumberId = null, ?string $reference = null): array
+ public function privacyErasure(?string $waId = null, ?string $userId = null, ?string $phoneNumberId = null, ?string $reference = null, ?string $scope = null): array
  {
- $body = array_filter(['wa_id' => $waId, 'user_id' => $userId, 'phone_number_id' => $phoneNumberId, 'reference' => $reference], fn ($v) => $v !== null);
+ // $scope (v2.37.0): 'account' (varsayılan) ya da 'number' — 'number' yalnız $phoneNumberId ile verilen numaranın kayıtlarını siler.
+ $body = array_filter(['wa_id' => $waId, 'user_id' => $userId, 'phone_number_id' => $phoneNumberId, 'reference' => $reference, 'scope' => $scope], fn ($v) => $v !== null);
  return $this->post('/privacy/erasure', $body);
  }
 
@@ -487,10 +501,11 @@ class VeriMerkeziClient
  // bunları almak için events listesine açıkça ekleyin.
 
  /** Webhook aboneliği oluşturur. events boşsa ['*'] gönderilir. secret yalnızca burada döner. */
- public function createWebhook(string $url, array $events = ['*'], ?string $description = null): array
+ public function createWebhook(string $url, array $events = ['*'], ?string $description = null, ?array $phoneNumberIds = null): array
  {
  $body = ['url' => $url, 'events' => $events];
  if ($description !== null) { $body['description'] = $description; }
+ if ($phoneNumberIds !== null) { $body['phone_number_ids'] = array_values($phoneNumberIds); } // v2.37.0: numara süzgeci
  return $this->post('/webhooks', $body);
  }
 

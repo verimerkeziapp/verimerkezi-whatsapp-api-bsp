@@ -2,6 +2,28 @@
 
 Tüm önemli değişiklikler bu dosyada belgelenir. Format [Keep a Changelog](https://keepachangelog.com/) standardını takip eder.
 
+## [2.37.0] — 2026-12-20
+
+> Çok işletmeli hesaplar: birden fazla işletmenin numarasını tek hesapta yönetenler için ayrıştırma. Ayrıntı: [docs/16-baglanti-oturumlari.md](docs/16-baglanti-oturumlari.md) → "Birden fazla işletmeyle çalışma".
+
+### Davranış değişikliği
+- **`POST /messages`:** RET alt bilgisi taşıyan pazarlama şablonu, çıkış yapmış alıcıya artık gönderilmez ve `422 recipient_opted_out` döner; kredi düşmez. Bütün hesaplarda geçerlidir; bu kodu kalıcı hata sayın, yeniden denemeyin. Engellenmiş alıcıya hiçbir şablon gönderilmez. Bilgilendirme ve doğrulama şablonları ile serbest metin çıkıştan etkilenmez. Aynı `Idempotency-Key` ile tekrarlanan başarılı istek ilk yanıtı döndürür.
+
+### Eklenenler
+- **Abonelikten çıkış işletme bazında:** bağlantı oturumuyla bağlanan numaraya RET yazan kişi yalnız o işletmenin (WABA) listesinden çıkar. Panelden bağlanan numaralarda çıkış hesap genelinde kalır. `contact.opt_out_changed` olayına `scope` (`business` | `account`) ve `waba_id` eklendi; `GET /contacts/opted-out` için `?phone_number_id=` ve `?waba_id=` süzgeçleri.
+- **`POST /privacy/erasure`:** `scope` alanı — `account` (varsayılan) ya da `number` (yalnız verilen numaranın kayıtları).
+- **Kredi:** `GET /credit/transactions` her harekette `phone_number_id` döndürür ve `?phone_number_id=` süzgecini alır; `GET /credit/usage` → `by_number`. Numara başına aylık sınır: `PATCH /numbers/{phone_number_id}/settings` → `credit_limit_monthly`; sınıra ulaşan numaranın API gönderimi `402 number_credit_limit_reached` döner. `GET /numbers` → `credit_limit_monthly`, `credit_used_this_month`.
+- **Hız sınırı:** her ek etkin numara dakikalık sınırı %20 artırır (en çok 4 kat). Çok numaralı hesapta tek numara gönderimde dakikada 300'ü aşamaz (`429`, `X-RateLimit-Scope: number`). Tek numaralı hesaplarda değişiklik yok.
+- **Numaraya kısıtlı API anahtarı** (panel: Geliştirici › API anahtarları › Numara kısıtı): mesajlaşma ve kendi numarasının verisini okuma içindir. İzinsiz numara `403 number_not_allowed`, numarasız istek `403 phone_number_id_required`, yönetim ve hesap geneli uçlar `403 key_restricted`. `GET /me` → `api_key.allowed_phone_number_ids`.
+- **Webhook aboneliği numaraya süzülebilir:** `POST /webhooks`, `PATCH /webhooks/{id}` → `phone_number_ids`. `automation.triggered` olayına `phone_number_id` ve `waba_id` eklendi.
+- **`GET /contacts`, `GET /conversions`:** `?phone_number_id=` süzgeci.
+- Yeni hata kodları: `recipient_opted_out`, `number_credit_limit_reached`, `number_not_allowed`, `phone_number_id_required`, `key_restricted`, `payload_too_large`.
+- **SDK'lar** 2.37.0: `listOptedOutContacts` / `list_opted_out_contacts`; `listContacts`, `listConversions` için `phoneNumberId`; `privacyErasure` için `scope`; `createWebhook` için `phoneNumberIds`. **OpenAPI** ve **Postman** 2.37.0.
+
+### Değişenler
+- **`POST /numbers/{phone_number_id}/detach`:** Meta bağını da koparır (saklı erişim anahtarı silinir; işletme hesabında başka numaranız kalmadıysa uygulama aboneliği kaldırılır). Yanıta `meta` nesnesi eklendi.
+- **Bağlantı oturumu:** yalnız müşterinizin seçtiği numara bağlanır. Numara yetki verilen hesapta yoksa ya da seçim gelmediyse ve işletmede birden fazla numara varsa hiçbir numara bağlanmaz (`last_error.code`: `number_not_available`).
+
 ## [2.36.1] — 2026-12-20
 
 > Birden fazla işletmenin numarasını tek hesapta yönetenler için eşleme ve süzgeçler. Tamamen additive. Ayrıntı: [docs/16-baglanti-oturumlari.md](docs/16-baglanti-oturumlari.md) → "Birden fazla işletmeyle çalışma".

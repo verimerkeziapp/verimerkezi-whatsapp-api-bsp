@@ -1,6 +1,6 @@
 {
  "name": "@verimerkezi/whatsapp-sdk",
- "version": "2.36.1",
+ "version": "2.37.0",
  "description": "Veri Merkezi WhatsApp Business API — Resmî Node.js SDK",
  "main": "lib/verimerkezi-client.js",
  "scripts": {

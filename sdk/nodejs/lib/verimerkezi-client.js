@@ -10,6 +10,7 @@
  *
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı (hesap ayarları, KVKK saklama/silme,
  * sandbox gelen mesaj, webhook secret döndürme)
+ * v2.37.0 — 2026-12-20 — Çok işletmeli hesaplar: abonelikten çıkış işletme bazında (contact.opt_out_changed → scope, waba_id; listOptedOutContacts), privacyErasure scope ('account' | 'number'), listContacts ve listConversions için numara süzgeci, createWebhook için numara süzgeci (phone_number_ids), numberSettings → credit_limit_monthly, detachNumber yanıtında meta. Yeni hatalar: recipient_opted_out (422), number_credit_limit_reached (402), number_not_allowed / phone_number_id_required / key_restricted (403, numaraya kısıtlı anahtar). Geriye dönük uyumlu.
  * v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; listTemplates'e phone_number_id / waba_id, listMedia'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
  * v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. createConnectSession, getConnectSession, listConnectSessions, cancelConnectSession eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
  * v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): sendConversion() ile Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), listConversions() ve getCtwaClick() eklendi. Yeni kapsamlar conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.
@@ -33,7 +34,7 @@
 
 const crypto = require('crypto');
 
-const VERSION = '2.36.1';
+const VERSION = '2.37.0';
 
 class VeriMerkeziException extends Error {
  constructor(message, statusCode = 0, errorCode = null, errorData = null) {
@@ -123,12 +124,26 @@ class VeriMerkeziClient {
  return this._post('/messages/read', { phone_number_id: phoneNumberId, message_id: messageId, typing });
  }
 
- listContacts({ cursor = null, limit = 50, search = null } = {}) {
+ // phoneNumberId (v2.37.0): yalnız o numarayla konuşması olan kişiler (çok işletmeli hesapta bir işletmenin kişileri).
+ listContacts({ cursor = null, limit = 50, search = null, phoneNumberId = null } = {}) {
  const params = new URLSearchParams();
  params.set('limit', limit);
  if (cursor) params.set('cursor', cursor);
  if (search) params.set('q', search);
+ if (phoneNumberId) params.set('phone_number_id', phoneNumberId);
  return this._get('/contacts?' + params.toString());
+ }
+
+ // Abonelikten çıkanlar (v2.37.0). Süzgeçsiz: hesap genelindeki çıkışlar (scope 'account').
+ // phoneNumberId ya da wabaId ile: yalnız o işletmeye yapılan çıkışlar (scope 'business').
+ listOptedOutContacts({ phoneNumberId = null, wabaId = null, since = null, cursor = null, limit = 50 } = {}) {
+ const params = new URLSearchParams();
+ params.set('limit', limit);
+ if (cursor) params.set('cursor', cursor);
+ if (since) params.set('since', since);
+ if (phoneNumberId) params.set('phone_number_id', phoneNumberId);
+ if (wabaId) params.set('waba_id', wabaId);
+ return this._get('/contacts/opted-out?' + params.toString());
  }
 
  createContact(phone, name, extra = {}) {
@@ -168,7 +183,7 @@ class VeriMerkeziClient {
   if (customData !== undefined) body.custom_data = customData;
   return this._post('/conversions', body);
  }
- listConversions({ limit = 25 } = {}) { return this._get('/conversions?limit=' + encodeURIComponent(limit)); }
+ listConversions({ limit = 25, phoneNumberId = null } = {}) { return this._get('/conversions?limit=' + encodeURIComponent(limit) + (phoneNumberId ? '&phone_number_id=' + encodeURIComponent(phoneNumberId) : '')); }
  getCtwaClick(phoneNumberId, to) { return this._get('/conversions/click?phone_number_id=' + encodeURIComponent(phoneNumberId) + '&to=' + encodeURIComponent(to)); }
 
  // ── Bağlantı oturumları (v2.36.0) — profile:write (oluştur/iptal), profile:read (oku) ──
@@ -384,8 +399,10 @@ class VeriMerkeziClient {
  getErrorCodes(source = null) { return this._request('GET', '/meta/error-codes' + (source ? '?source=' + encodeURIComponent(source) : '')); }
 
  // KVKK silme/unutulma — waId (telefon) veya userId (BSUID) zorunlu. 202 + privacy.erasure_completed olayı.
- privacyErasure({ waId, userId, phoneNumberId, reference } = {}) {
+ // scope (v2.37.0): 'account' (varsayılan) ya da 'number' — 'number' yalnız phoneNumberId ile verilen numaranın kayıtlarını siler.
+ privacyErasure({ waId, userId, phoneNumberId, reference, scope } = {}) {
  const body = {};
+ if (scope != null) body.scope = scope;
  if (reference != null) body.reference = reference;
  if (waId != null) body.wa_id = waId;
  if (userId != null) body.user_id = userId;
@@ -410,9 +427,11 @@ class VeriMerkeziClient {
  // Gelen olayların imzasını doğrulamak için statik verifyWebhookSignature() kullanın.
  // events boş bırakılırsa ['*'] kullanılır; joker '*' joker-dışı yeni olayları KAPSAMAZ
  // (message.revoked/edited/history/sent, number.status_changed, credit.low/exhausted) — açıkça ekleyin.
- createWebhook(url, events = ['*'], description = null) {
+ // phoneNumberIds (v2.37.0): aboneliği bu numaraların olaylarına süzer; verilmezse bütün numaralar.
+ createWebhook(url, events = ['*'], description = null, phoneNumberIds = null) {
  const body = { url, events };
  if (description != null) body.description = description;
+ if (phoneNumberIds != null) body.phone_number_ids = phoneNumberIds;
  return this._post('/webhooks', body);
  }
  listWebhooks() { return this._get('/webhooks'); }

@@ -1,6 +1,7 @@
 """
-VeriMerkezi WhatsApp API — Python SDK (v2.36.1)
+VeriMerkezi WhatsApp API — Python SDK (v2.37.0)
 
+v2.37.0 — 2026-12-20 — Çok işletmeli hesaplar: abonelikten çıkış işletme bazında (contact.opt_out_changed → scope, waba_id; list_opted_out_contacts), privacy_erasure scope ('account' | 'number'), list_contacts ve list_conversions için numara süzgeci, create_webhook için numara süzgeci (phone_number_ids), number_settings → credit_limit_monthly, detach_number yanıtında meta. Yeni hatalar: recipient_opted_out (422), number_credit_limit_reached (402), number_not_allowed / phone_number_id_required / key_restricted (403, numaraya kısıtlı anahtar). Geriye dönük uyumlu.
 v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; list_templates'e phone_number_id / waba_id, list_media'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
 v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. create_connect_session(), get_connect_session(), list_connect_sessions(), cancel_connect_session() eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
 v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): send_conversion() ile
@@ -31,7 +32,7 @@ import os, re, time, uuid, hmac, hashlib
 import requests
 from urllib.parse import urlencode, quote
 
-__version__ = '2.36.1'
+__version__ = '2.37.0'
 VERSION = __version__
 
 
@@ -114,11 +115,23 @@ class VeriMerkeziClient:
             'phone_number_id': phone_number_id, 'message_id': message_id, 'typing': typing,
         })
 
-    def list_contacts(self, cursor=None, limit=50, search=None) -> dict:
+    def list_contacts(self, cursor=None, limit=50, search=None, phone_number_id=None) -> dict:
+        """phone_number_id (v2.37.0): yalnız o numarayla konuşması olan kişiler."""
         params = {'limit': limit}
         if cursor: params['cursor'] = cursor
         if search: params['q'] = search
+        if phone_number_id: params['phone_number_id'] = phone_number_id
         return self._get('/contacts?' + urlencode(params))
+
+    def list_opted_out_contacts(self, phone_number_id=None, waba_id=None, since=None, cursor=None, limit=50) -> dict:
+        """Abonelikten çıkanlar (v2.37.0). Süzgeçsiz: hesap geneli (scope 'account');
+        phone_number_id ya da waba_id ile: yalnız o işletmeye yapılan çıkışlar (scope 'business')."""
+        params = {'limit': limit}
+        if cursor: params['cursor'] = cursor
+        if since: params['since'] = since
+        if phone_number_id: params['phone_number_id'] = phone_number_id
+        if waba_id: params['waba_id'] = waba_id
+        return self._get('/contacts/opted-out?' + urlencode(params))
 
     def create_contact(self, phone, name, **extra) -> dict:
         return self._post('/contacts', {'phone': phone, 'name': name, **extra})
@@ -137,8 +150,10 @@ class VeriMerkeziClient:
                 body[k] = v
         return self._post('/conversions', body)
 
-    def list_conversions(self, limit=25) -> dict:
-        return self._get('/conversions?' + urlencode({'limit': limit}))
+    def list_conversions(self, limit=25, phone_number_id=None) -> dict:
+        params = {'limit': limit}
+        if phone_number_id: params['phone_number_id'] = phone_number_id  # v2.37.0
+        return self._get('/conversions?' + urlencode(params))
 
     def ctwa_click(self, phone_number_id, to) -> dict:
         return self._get('/conversions/click?' + urlencode({'phone_number_id': phone_number_id, 'to': to}))
@@ -406,9 +421,11 @@ class VeriMerkeziClient:
         """Numara kopma / kısıt / yeniden yetki nedenleri sözlüğü (2.31.0)."""
         return self._request('GET', '/meta/disconnect-reasons')
 
-    def privacy_erasure(self, wa_id=None, user_id=None, phone_id=None, reference=None) -> dict:
-        """KVKK silme/unutulma — wa_id (telefon) veya user_id (BSUID) zorunlu. 202 + privacy.erasure_completed."""
+    def privacy_erasure(self, wa_id=None, user_id=None, phone_id=None, reference=None, scope=None) -> dict:
+        """KVKK silme/unutulma — wa_id (telefon) veya user_id (BSUID) zorunlu. 202 + privacy.erasure_completed.
+        scope (v2.37.0): 'account' (varsayılan) ya da 'number' — 'number' yalnız phone_id ile verilen numaranın kayıtlarını siler."""
         body = {}
+        if scope is not None: body['scope'] = str(scope)
         if wa_id is not None: body['wa_id'] = str(wa_id)
         if user_id is not None: body['user_id'] = str(user_id)
         if phone_id is not None: body['phone_number_id'] = str(phone_id)
@@ -427,7 +444,7 @@ class VeriMerkeziClient:
     # ── Webhook aboneliği yönetimi (2026-09-23) ──────────────────────
     # Webhook'lar artık API üzerinden yönetilebilir (panelden de yapılabilir).
     # Gelen olayları doğrulamak için statik verify_webhook_signature yardımcısını kullanın.
-    def create_webhook(self, url, events=None, description=None) -> dict:
+    def create_webhook(self, url, events=None, description=None, phone_number_ids=None) -> dict:
         """Webhook aboneliği oluşturur (events boşsa ['*']).
 
         secret YALNIZCA burada bir kez döner — saklayın. events joker ['*'] joker-DIŞI yeni
@@ -436,6 +453,8 @@ class VeriMerkeziClient:
         body = {'url': url, 'events': events or ['*']}
         if description is not None:
             body['description'] = description
+        if phone_number_ids is not None:
+            body['phone_number_ids'] = list(phone_number_ids)  # v2.37.0: numara süzgeci
         return self._post('/webhooks', body)
 
     def list_webhooks(self) -> dict:

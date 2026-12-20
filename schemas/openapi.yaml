@@ -22,7 +22,7 @@ info:
     API version 2.35.0 (2026-11-13) - 71 endpoints (+ HEAD /media/{media_id}); docs, OpenAPI, SDKs and Postman share this version.
     Since 2.35.0: CTWA Conversions API for Business Messaging - POST /conversions, GET /conversions, GET /conversions/click (scopes conversions:write / conversions:read).
     Documentation: https://api.verimerkezi.app/referans/
-  version: "2.36.1"
+  version: "2.37.0"
   contact:
     name: Veri Merkezi
     url: https://verimerkezi.app
@@ -693,6 +693,7 @@ components:
         last_failure_at: { type: string, nullable: true }
         failure_count: { type: integer }
         created_at: { type: string, nullable: true }
+        phone_number_ids: { type: array, items: { type: string }, nullable: true, description: "Number filter (2.37.0); null = all numbers." }
 
     Number:
       type: object
@@ -700,6 +701,8 @@ components:
         id: { type: integer }
         connect_session_id: { type: [string, "null"], description: "Connect session that connected this number (2.36.1); null when connected from the panel." }
         reference: { type: [string, "null"], description: "Your reference given when creating that connect session (2.36.1)." }
+        credit_limit_monthly: { type: [integer, "null"], description: "Monthly message-credit cap of this number (2.37.0); null = no cap." }
+        credit_used_this_month: { type: integer, description: "Net credits used by this number in the current calendar month (2.37.0)." }
         waba_id: { type: string }
         phone_number_id: { type: string }
         display_phone_number: { type: string }
@@ -804,6 +807,7 @@ paths:
       security: [{ BearerAuth: ["conversions:read"] }]
       parameters:
         - { name: limit, in: query, schema: { type: integer, default: 25, minimum: 1, maximum: 100 } }
+        - { name: phone_number_id, in: query, schema: { type: string }, description: "Only conversions of this number (2.37.0)." }
       responses:
         '200':
           description: OK
@@ -1169,6 +1173,10 @@ paths:
       security: [{ BearerAuth: ["contacts:read"] }]
       parameters:
         - in: query
+          name: phone_number_id
+          description: Only contacts that have a conversation with this number, most recent first (2.37.0). 404 number_not_found if not yours.
+          schema: { type: string }
+        - in: query
           name: cursor
           schema: { type: string }
         - in: query
@@ -1229,9 +1237,20 @@ paths:
       description: >-
         Contacts whose opted_out flag is true, ordered by id desc. Use `since` for incremental sync
         together with the `contact.opt_out_changed` webhook event. Added in 2.16.0.
+        Since 2.37.0 opt-outs can be scoped to one business (WhatsApp Business Account): without a filter this
+        returns account-wide opt-outs (`scope: account`); with `phone_number_id` or `waba_id` it returns the
+        opt-outs made to that business only (`scope: business`, `id` and `name` are null).
       tags: [Contacts]
       security: [{ BearerAuth: ["contacts:read"] }]
       parameters:
+        - in: query
+          name: phone_number_id
+          description: Opt-outs made to the business of this number (2.37.0).
+          schema: { type: string }
+        - in: query
+          name: waba_id
+          description: Opt-outs made to this WhatsApp Business Account (2.37.0).
+          schema: { type: string }
         - in: query
           name: limit
           schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
@@ -1889,9 +1908,14 @@ paths:
   /credit/transactions:
     get:
       summary: List credit transactions (cursor pagination)
+      description: Each transaction carries `phone_number_id` (2.37.0); null for entries not tied to a number and for entries before 2.37.0.
       tags: [Credit]
       security: [{ BearerAuth: ["reports:read"] }]
       parameters:
+        - in: query
+          name: phone_number_id
+          description: Only transactions of this number (2.37.0).
+          schema: { type: string }
         - in: query
           name: limit
           schema: { type: integer, default: 50, maximum: 200 }
@@ -2101,6 +2125,7 @@ paths:
                 url: { type: string, format: uri, description: "Public https endpoint" }
                 events: { type: array, items: { $ref: "#/components/schemas/WebhookEvent" }, description: "Defaults to ['*'] (covers the 12 classic events only)" }
                 description: { type: string }
+                phone_number_ids: { type: array, items: { type: string }, maxItems: 50, description: "Deliver only events of these numbers (and, for events that carry waba_id, of their WhatsApp Business Account). Events without a number (credit.low, credit.exhausted) are not delivered to a filtered subscription. Omit for all numbers. PATCH with [] or null removes the filter (2.37.0)." }
       responses:
         '201':
           description: Created
@@ -2261,6 +2286,7 @@ paths:
               properties:
                 automation_enabled: { type: boolean }
                 opt_out_autoreply_enabled: { type: boolean }
+                credit_limit_monthly: { type: [integer, "null"], minimum: 0, maximum: 1000000000, description: "Monthly message-credit cap for API sends from this number (2.37.0). When the number's usage in the calendar month reaches the cap, sends return 402 number_credit_limit_reached; other numbers are unaffected. null removes the cap." }
       responses:
         '200': { description: OK }
         '404': { description: number_not_found }
@@ -2481,7 +2507,8 @@ paths:
               properties:
                 wa_id: { type: string, description: "End-user phone (E.164 digits, 8-15)", example: "905550000000" }
                 user_id: { type: string, description: "End-user BSUID (alternative to wa_id)" }
-                phone_number_id: { type: string, description: "Optional; must belong to your account", example: "1234567890" }
+                phone_number_id: { type: string, description: "Must belong to your account. Required when scope is number", example: "1234567890" }
+                scope: { type: string, enum: [account, number], default: account, description: "account: erase the person's records across all numbers of your account. number: erase only the records of phone_number_id; records with your other numbers are kept (2.37.0). Keys restricted to numbers always use number." }
                 reference: { type: string, maxLength: 64, description: "Optional client reference (1-64 chars); echoed in the response and in privacy.erasure_completed (since 2.29.0)" }
       parameters:
         - { name: Idempotency-Key, in: header, required: false, description: "8-128 chars; a retry with the same key and body returns the first response (same erasure_id, Idempotent-Replay: true); erasure does not run twice (since 2.29.0)", schema: { type: string } }
