@@ -2,8 +2,8 @@
   "info": {
     "_postman_id": "b6f1d2a0-2191-4c3e-9a51-0219000000a1",
     "name": "Veri Merkezi — WhatsApp Business API",
-    "description": "Resmî Postman koleksiyonu — Veri Merkezi WhatsApp Business API, sürüm 2.35.0 (13.11.2026).\nBelgeler, OpenAPI, SDK'lar ve bu koleksiyon aynı sürümdedir. 71 uç (+ HEAD /media/{media_id}), 11 klasör.\n\n## Kurulum\n1. Koleksiyonu Postman'e import edin\n2. Koleksiyon değişkenlerini doldurun:\n   - `api_key`: vmk_live_... veya vmk_test_... (panel/api)\n   - `phone_number_id`: bağlı WhatsApp numaranızın ID'si\n   - `test_recipient`: kendi test numaranız\n3. Hazırsınız! Kimlik doğrulama koleksiyon düzeyinde Bearer {{api_key}}.\n\n## Webhook olayları\n35 olay; '*' aboneliği klasik 12 olayı kapsar, diğerleri açıkça seçilmeli.\nv2.33.0 — Click-to-WhatsApp (CTWA) reklam referralı: müşteri bir Meta reklamına/gönderisine tıklayıp sohbeti başlattığında ilk `message.received` olayında ve `GET /messages` yanıtında `data.referral` = { source_url, source_id, source_type, headline, body, media_type, image_url, video_url, thumbnail_url, ctwa_clid, welcome_message } dolu gelir; diğer mesajlarda null.\nv2.34.0 — `message.content_available`: Meta bir mesajı `131060` (\"message currently unavailable\") / `type: unsupported` yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik + CTWA `referral` 1-2 sn sonra aynı `wamid` ile bu olayda gelir. `message.content_available` / `message.received` / `*` olaylarına abone olan tüm webhook'lar alır.\n\nv2.35.0 — CTWA Dönüşümleri (Conversions API for Business Messaging): Click-to-WhatsApp satışlarını Meta'ya bildirin — POST /conversions (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), GET /conversions, GET /conversions/click. Kapsamlar: conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.\n\n## Dokümantasyon\nhttps://api.verimerkezi.app/referans/ · OpenAPI: https://api.verimerkezi.app/sdk/openapi.yaml.txt",
-    "version": "2.35.0",
+    "description": "Resmî Postman koleksiyonu — Veri Merkezi WhatsApp Business API, sürüm 2.36.0 (20.12.2026).\nBelgeler, OpenAPI, SDK'lar ve bu koleksiyon aynı sürümdedir. 71 uç (+ HEAD /media/{media_id}), 11 klasör.\n\n## Kurulum\n1. Koleksiyonu Postman'e import edin\n2. Koleksiyon değişkenlerini doldurun:\n   - `api_key`: vmk_live_... veya vmk_test_... (panel/api)\n   - `phone_number_id`: bağlı WhatsApp numaranızın ID'si\n   - `test_recipient`: kendi test numaranız\n3. Hazırsınız! Kimlik doğrulama koleksiyon düzeyinde Bearer {{api_key}}.\n\n## Webhook olayları\n35 olay; '*' aboneliği klasik 12 olayı kapsar, diğerleri açıkça seçilmeli.\nv2.33.0 — Click-to-WhatsApp (CTWA) reklam referralı: müşteri bir Meta reklamına/gönderisine tıklayıp sohbeti başlattığında ilk `message.received` olayında ve `GET /messages` yanıtında `data.referral` = { source_url, source_id, source_type, headline, body, media_type, image_url, video_url, thumbnail_url, ctwa_clid, welcome_message } dolu gelir; diğer mesajlarda null.\nv2.34.0 — `message.content_available`: Meta bir mesajı `131060` (\"message currently unavailable\") / `type: unsupported` yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik + CTWA `referral` 1-2 sn sonra aynı `wamid` ile bu olayda gelir. `message.content_available` / `message.received` / `*` olaylarına abone olan tüm webhook'lar alır.\n\nv2.36.0 — CTWA Dönüşümleri (Conversions API for Business Messaging): Click-to-WhatsApp satışlarını Meta'ya bildirin — POST /conversions (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), GET /conversions, GET /conversions/click. Kapsamlar: conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.\n\n## Dokümantasyon\nhttps://api.verimerkezi.app/referans/ · OpenAPI: https://api.verimerkezi.app/sdk/openapi.yaml.txt",
+    "version": "2.36.0",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -56,6 +56,10 @@
     {
       "key": "flow_id",
       "value": "1234567890123456"
+    },
+    {
+      "key": "connect_session_id",
+      "value": "cs_3f9a1c2e7b4d5a6f8e0c1b2d"
     }
   ],
   "item": [
@@ -2512,6 +2516,100 @@
               ]
             },
             "description": "Kapsam: conversions:read. Kişi için yakalanmış en güncel CTWA reklam tıklamasını (tam ctwa_clid + reklam bilgisi) döndürür. İlişkilendirme penceresi 7 gün."
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Bağlantı oturumları",
+      "item": [
+        {
+          "name": "POST /connect-sessions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/connect-sessions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "connect-sessions"
+              ]
+            },
+            "description": "Kapsam: profile:write. Kendi müşterinize numara bağlatmak için tek kullanımlık adres üretir; numara sizin hesabınıza eklenir. url yalnız bu yanıtta döner. Mesaj paketi satın almış hesaplarda açıktır (yoksa 403 feature_not_enabled). Test anahtarıyla çalışmaz.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference\": \"musteri-4821\",\n  \"origin\": \"https://yaziliminiz.com\",\n  \"return_url\": \"https://yaziliminiz.com/whatsapp/tamam\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /connect-sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/connect-sessions?status=completed&limit=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "connect-sessions"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "completed"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                }
+              ]
+            },
+            "description": "Kapsam: profile:read. Oturumları yeniden eskiye listeler. Süzgeç: status, reference."
+          }
+        },
+        {
+          "name": "GET /connect-sessions/{id}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/connect-sessions/{{connect_session_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "connect-sessions",
+                "{{connect_session_id}}"
+              ]
+            },
+            "description": "Kapsam: profile:read. Durum, müşterinin yazdığı bilgiler ve bağlanan numaralar."
+          }
+        },
+        {
+          "name": "DELETE /connect-sessions/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/connect-sessions/{{connect_session_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "connect-sessions",
+                "{{connect_session_id}}"
+              ]
+            },
+            "description": "Kapsam: profile:write. Tamamlanmamış oturumu iptal eder; bağlı numarayı ayırmaz."
           }
         }
       ]

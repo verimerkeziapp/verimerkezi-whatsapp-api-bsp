@@ -13,6 +13,7 @@
  * v1.9.0 — 2026-09-23 — şablon yönetimi + webhook aboneliği + kredi olayları
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı: hesap ayarları, KVKK saklama/silme,
  *   sandbox gelen mesaj, webhook secret döndürme
+ * v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. createConnectSession, getConnectSession, listConnectSessions, cancelConnectSession eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
  * v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): sendConversion() ile Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), listConversions() ve ctwaClick() eklendi. Yeni kapsamlar conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.
  * v2.34.0 — 2026-11-08 — Webhook: message.content_available eklendi. Meta bir mesajı 131060 ("message currently unavailable") / type:"unsupported" yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik 1-2 sn sonra AYNI wamid ile bu olayda gelir; $event['data']['message'], message.received ile aynı şekildedir (CTWA referral dahil). message.content_available / message.received / "*" olaylarına abone olan tüm webhook'lar alır. Webhook gövdesi olduğu gibi geçirilir; yeni metot gerekmez.
  * v2.33.0 — 2026-10-31 — Webhook: message.received ve GET /messages yanıtına data.referral (Click-to-WhatsApp reklam referralı: source_url/source_id/source_type/headline/body/media_type/image_url/video_url/thumbnail_url/ctwa_clid/welcome_message). Webhook gövdesi olduğu gibi geçirildiğinden yeni metot gerekmez; alanı doğrudan $event['data']['referral'] ile okuyun.
@@ -36,7 +37,7 @@ namespace VeriMerkezi;
 
 class VeriMerkeziClient
 {
- public const VERSION = '2.35.0';
+ public const VERSION = '2.36.0';
 
  private string $apiKey;
  private string $baseUrl;
@@ -195,6 +196,36 @@ class VeriMerkeziClient
  {
  return $this->get('/conversions/click?' . http_build_query(['phone_number_id' => $phoneNumberId, 'to' => $to]));
  }
+
+ // ── Bağlantı oturumları (v2.36.0) — profile:write (oluştur/iptal), profile:read (oku) ──
+ // Kendi müşterinize numara bağlatın: sunucunuzda oturumu açın, dönen connect_session.url adresini tarayıcıda
+ // Veri Merkezi penceresi olarak açın (https://verimerkezi.app/assets/connect/vm-connect.js → VMConnect.open({ url })).
+ // Numara SİZİN hesabınıza bağlanır. url YALNIZ oluşturma yanıtında döner. Sonucu getConnectSession ya da
+ // connect_session.completed olayı ile sunucunuzda doğrulayın. Test anahtarıyla çalışmaz.
+ // $opts: reference, mode (any|coexistence|cloud_api), locale (tr|en), origin, return_url, expires_in (300-86400 sn)
+ public function createConnectSession(array $opts = []): array
+ {
+  $body = [];
+  foreach (['reference', 'mode', 'locale', 'origin', 'return_url', 'expires_in'] as $k) {
+   if (isset($opts[$k])) $body[$k] = $k === 'expires_in' ? (int) $opts[$k] : (string) $opts[$k];
+  }
+  return $this->post('/connect-sessions', $body);
+ }
+
+ public function getConnectSession(string $id): array { return $this->get('/connect-sessions/' . rawurlencode($id)); }
+
+ // $status: open | consented | connecting | completed | cancelled | expired
+ public function listConnectSessions(?string $status = null, ?string $reference = null, int $limit = 50, ?string $cursor = null): array
+ {
+  $q = ['limit' => $limit];
+  if ($status !== null) $q['status'] = $status;
+  if ($reference !== null) $q['reference'] = $reference;
+  if ($cursor !== null) $q['cursor'] = $cursor;
+  return $this->get('/connect-sessions?' . http_build_query($q));
+ }
+
+ // Yalnız tamamlanmamış oturumu iptal eder; bağlı numarayı ayırmaz (bunun için detachNumber).
+ public function cancelConnectSession(string $id): array { return $this->delete('/connect-sessions/' . rawurlencode($id)); }
 
  /**
  * Uygulama rehberi (v2.23.0, contacts:read) — coexistence numaralarında telefondaki WhatsApp Business uygulaması rehberi.

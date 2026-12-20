@@ -22,7 +22,7 @@ info:
     API version 2.35.0 (2026-11-13) - 71 endpoints (+ HEAD /media/{media_id}); docs, OpenAPI, SDKs and Postman share this version.
     Since 2.35.0: CTWA Conversions API for Business Messaging - POST /conversions, GET /conversions, GET /conversions/click (scopes conversions:write / conversions:read).
     Documentation: https://api.verimerkezi.app/referans/
-  version: "2.35.0"
+  version: "2.36.0"
   contact:
     name: Veri Merkezi
     url: https://verimerkezi.app
@@ -46,6 +46,47 @@ components:
       description: API key - create one at panel/api.
 
   schemas:
+    ConnectSession:
+      type: object
+      properties:
+        id: { type: string, example: "cs_3f9a1c2e7b4d5a6f8e0c1b2d" }
+        url: { type: string, description: "Returned only by POST /connect-sessions. Open it as a pop-up window for your customer." }
+        status: { type: string, enum: [open, consented, connecting, completed, cancelled, expired] }
+        reference: { type: [string, "null"] }
+        mode: { type: string, enum: [any, coexistence, cloud_api] }
+        locale: { type: string, enum: [tr, en] }
+        return_url: { type: [string, "null"] }
+        origin: { type: [string, "null"] }
+        customer:
+          type: [object, "null"]
+          properties:
+            company: { type: [string, "null"] }
+            name: { type: [string, "null"] }
+            email: { type: [string, "null"] }
+            phone: { type: [string, "null"] }
+            terms_version: { type: [string, "null"] }
+            terms_accepted_at: { type: [string, "null"] }
+        numbers:
+          type: array
+          items:
+            type: object
+            properties:
+              phone_number_id: { type: string }
+              waba_id: { type: string }
+              display_phone_number: { type: [string, "null"] }
+              verified_name: { type: [string, "null"] }
+              status: { type: string }
+              connection_type: { type: string, enum: [standard, coexistence] }
+        result: { type: [string, "null"], enum: [active, pending, null] }
+        attempts: { type: integer }
+        last_error:
+          type: [object, "null"]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        created_at: { type: string }
+        expires_at: { type: string }
+        completed_at: { type: [string, "null"] }
     MediaRecord:
       type: object
       properties:
@@ -796,6 +837,100 @@ paths:
                   source_type: { type: [string, "null"] }
                   headline: { type: [string, "null"] }
                   received_at: { type: [string, "null"] }
+
+  /connect-sessions:
+    post:
+      summary: Create a connect session
+      description: Creates a single-use link that lets one of YOUR customers connect their WhatsApp number through the Veri Merkezi connect window. The number is added to your own account. Available to accounts that purchased a message package (otherwise 403 feature_not_enabled). Live keys only.
+      tags: [Connect Sessions]
+      security: [{ BearerAuth: ["profile:write"] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reference: { type: string, maxLength: 120, description: "Your own record id; echoed in queries and webhooks." }
+                mode: { type: string, enum: [any, coexistence, cloud_api], default: any }
+                locale: { type: string, enum: [tr, en], default: tr }
+                origin: { type: string, example: "https://your-app.com", description: "Origin of the page that opens the window. The result message is posted only to this origin." }
+                return_url: { type: string, maxLength: 500, description: "https URL used when the pop-up is blocked." }
+                expires_in: { type: integer, minimum: 300, maximum: 86400, default: 3600 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  connect_session: { $ref: '#/components/schemas/ConnectSession' }
+        '400': { description: "invalid_json" }
+        '403': { description: "feature_not_enabled | test_mode_unsupported | insufficient_scope" }
+        '422': { description: "invalid_request" }
+        '429': { description: "too_many_open_sessions" }
+        '503': { description: "feature_unavailable" }
+    get:
+      summary: List connect sessions
+      tags: [Connect Sessions]
+      security: [{ BearerAuth: ["profile:read"] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, consented, connecting, completed, cancelled, expired] } }
+        - { name: reference, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  connect_sessions: { type: array, items: { $ref: '#/components/schemas/ConnectSession' } }
+                  next_cursor: { type: [string, "null"] }
+                  has_more: { type: boolean }
+
+  /connect-sessions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, example: "cs_3f9a1c2e7b4d5a6f8e0c1b2d" } }
+    get:
+      summary: Get a connect session
+      description: Returns the status, the customer details entered on the connect page and the connected numbers. Verify the result server-side with this endpoint or the connect_session.completed webhook.
+      tags: [Connect Sessions]
+      security: [{ BearerAuth: ["profile:read"] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  connect_session: { $ref: '#/components/schemas/ConnectSession' }
+        '404': { description: "connect_session_not_found" }
+    delete:
+      summary: Cancel a connect session
+      description: Cancels a session that is not completed yet. Does not detach a connected number.
+      tags: [Connect Sessions]
+      security: [{ BearerAuth: ["profile:write"] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  connect_session: { $ref: '#/components/schemas/ConnectSession' }
+        '404': { description: "connect_session_not_found" }
+        '409': { description: "connect_session_completed | connect_session_in_progress" }
 
   /numbers:
     get:

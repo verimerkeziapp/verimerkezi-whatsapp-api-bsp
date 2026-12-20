@@ -10,6 +10,7 @@
  *
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı (hesap ayarları, KVKK saklama/silme,
  * sandbox gelen mesaj, webhook secret döndürme)
+ * v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. createConnectSession, getConnectSession, listConnectSessions, cancelConnectSession eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
  * v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): sendConversion() ile Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), listConversions() ve getCtwaClick() eklendi. Yeni kapsamlar conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.
  * v2.34.0 — 2026-11-08 — Webhook: message.content_available eklendi. Meta bir mesajı 131060 ("message currently unavailable") / type:"unsupported" yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik 1-2 sn sonra AYNI wamid ile bu olayda gelir; event.data.message, message.received ile aynı şekildedir (CTWA referral dahil). message.content_available / message.received / "*" olaylarına abone olan tüm webhook'lar alır. Webhook gövdesi olduğu gibi geçirilir; yeni metot gerekmez.
  * v2.33.0 — 2026-10-31 — Webhook: message.received ve GET /messages yanıtına data.referral (Click-to-WhatsApp reklam referralı: source_url/source_id/source_type/headline/body/media_type/image_url/video_url/thumbnail_url/ctwa_clid/welcome_message). Webhook gövdesi olduğu gibi geçirildiğinden yeni metot gerekmez; alanı doğrudan event.data.referral ile okuyun.
@@ -31,7 +32,7 @@
 
 const crypto = require('crypto');
 
-const VERSION = '2.35.0';
+const VERSION = '2.36.0';
 
 class VeriMerkeziException extends Error {
  constructor(message, statusCode = 0, errorCode = null, errorData = null) {
@@ -160,6 +161,34 @@ class VeriMerkeziClient {
  }
  listConversions({ limit = 25 } = {}) { return this._get('/conversions?limit=' + encodeURIComponent(limit)); }
  getCtwaClick(phoneNumberId, to) { return this._get('/conversions/click?phone_number_id=' + encodeURIComponent(phoneNumberId) + '&to=' + encodeURIComponent(to)); }
+
+ // ── Bağlantı oturumları (v2.36.0) — profile:write (oluştur/iptal), profile:read (oku) ──
+ // Kendi müşterinize numara bağlatın: sunucunuzda oturumu açın, dönen connect_session.url adresini tarayıcıda
+ // Veri Merkezi penceresi olarak açın (https://verimerkezi.app/assets/connect/vm-connect.js → VMConnect.open({ url })).
+ // Numara SİZİN hesabınıza bağlanır. url YALNIZ oluşturma yanıtında döner. Sonucu getConnectSession ya da
+ // connect_session.completed olayı ile sunucunuzda doğrulayın. Test anahtarıyla çalışmaz.
+ // opts: { reference, mode: 'any'|'coexistence'|'cloud_api', locale: 'tr'|'en', origin, returnUrl, expiresIn (300-86400 sn) }
+ createConnectSession({ reference, mode, locale, origin, returnUrl, expiresIn } = {}) {
+  const body = {};
+  if (reference != null) body.reference = String(reference);
+  if (mode) body.mode = mode;
+  if (locale) body.locale = locale;
+  if (origin) body.origin = origin;
+  if (returnUrl) body.return_url = returnUrl;
+  if (expiresIn != null) body.expires_in = expiresIn;
+  return this._post('/connect-sessions', body);
+ }
+ getConnectSession(id) { return this._get('/connect-sessions/' + encodeURIComponent(id)); }
+ // status: open | consented | connecting | completed | cancelled | expired
+ listConnectSessions({ status = null, reference = null, limit = 50, cursor = null } = {}) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (status) q.set('status', status);
+  if (reference != null) q.set('reference', String(reference));
+  if (cursor) q.set('cursor', cursor);
+  return this._get('/connect-sessions?' + q.toString());
+ }
+ // Yalnız tamamlanmamış oturumu iptal eder; bağlı numarayı ayırmaz (bunun için detachNumber).
+ cancelConnectSession(id) { return this._delete('/connect-sessions/' + encodeURIComponent(id)); }
 
  // ── Şablon yönetimi (templates) ────────────────────────────────────────
  // listTemplates artık opsiyonel filtre alır (status/category/language/q/cursor/limit);

@@ -1,6 +1,7 @@
 """
-VeriMerkezi WhatsApp API — Python SDK (v2.35.0)
+VeriMerkezi WhatsApp API — Python SDK (v2.36.0)
 
+v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. create_connect_session(), get_connect_session(), list_connect_sessions(), cancel_connect_session() eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
 v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): send_conversion() ile
 Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır),
 list_conversions() ve ctwa_click() eklendi. Yeni kapsamlar conversions:write / conversions:read. İletim için
@@ -29,7 +30,7 @@ import os, re, time, uuid, hmac, hashlib
 import requests
 from urllib.parse import urlencode, quote
 
-__version__ = '2.35.0'
+__version__ = '2.36.0'
 VERSION = __version__
 
 
@@ -131,6 +132,46 @@ class VeriMerkeziClient:
 
     def ctwa_click(self, phone_number_id, to) -> dict:
         return self._get('/conversions/click?' + urlencode({'phone_number_id': phone_number_id, 'to': to}))
+
+    # ── Bağlantı oturumları (v2.36.0) — profile:write (oluştur/iptal), profile:read (oku) ──
+    # Kendi müşterinize numara bağlatın: sunucunuzda oturumu açın, dönen connect_session['url'] adresini tarayıcıda
+    # Veri Merkezi penceresi olarak açın (https://verimerkezi.app/assets/connect/vm-connect.js → VMConnect.open({ url })).
+    # Numara SİZİN hesabınıza bağlanır. url YALNIZ oluşturma yanıtında döner. Sonucu get_connect_session ya da
+    # connect_session.completed olayı ile sunucunuzda doğrulayın. Test anahtarıyla çalışmaz.
+    # mode: any | coexistence | cloud_api — locale: tr | en — expires_in: 300-86400 sn
+    def create_connect_session(self, reference=None, mode=None, locale=None, origin=None, return_url=None, expires_in=None) -> dict:
+        body = {}
+        if reference is not None:
+            body['reference'] = str(reference)
+        if mode:
+            body['mode'] = mode
+        if locale:
+            body['locale'] = locale
+        if origin:
+            body['origin'] = origin
+        if return_url:
+            body['return_url'] = return_url
+        if expires_in is not None:
+            body['expires_in'] = int(expires_in)
+        return self._post('/connect-sessions', body)
+
+    def get_connect_session(self, session_id) -> dict:
+        return self._get('/connect-sessions/' + quote(str(session_id), safe=''))
+
+    # status: open | consented | connecting | completed | cancelled | expired
+    def list_connect_sessions(self, status=None, reference=None, limit=50, cursor=None) -> dict:
+        params = {'limit': limit}
+        if status:
+            params['status'] = status
+        if reference is not None:
+            params['reference'] = reference
+        if cursor:
+            params['cursor'] = cursor
+        return self._get('/connect-sessions?' + urlencode(params))
+
+    # Yalnız tamamlanmamış oturumu iptal eder; bağlı numarayı ayırmaz (bunun için detach_number).
+    def cancel_connect_session(self, session_id) -> dict:
+        return self._delete('/connect-sessions/' + quote(str(session_id), safe=''))
 
     # ── Uygulama rehberi (v2.23.0, contacts:read) ─────────────────────
     # Coexistence numaralarında telefondaki WhatsApp Business uygulaması rehberi; panel kişi rehberinden ayrıdır.

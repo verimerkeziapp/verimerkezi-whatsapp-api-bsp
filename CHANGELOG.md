@@ -2,6 +2,19 @@
 
 Tüm önemli değişiklikler bu dosyada belgelenir. Format [Keep a Changelog](https://keepachangelog.com/) standardını takip eder.
 
+## [2.36.0] — 2026-12-20
+
+> Bağlantı oturumları: kendi müşterilerinize, yazılımınızın içinden WhatsApp numarası bağlatın. Tamamen additive. Ayrıntı: [docs/16-baglanti-oturumlari.md](docs/16-baglanti-oturumlari.md).
+
+### Eklenenler
+- **4 yeni uç:** `POST /connect-sessions` (tek kullanımlık bağlantı adresi üret), `GET /connect-sessions`, `GET /connect-sessions/{id}`, `DELETE /connect-sessions/{id}`. Kapsam: okuma `profile:read`, oluşturma ve iptal `profile:write`. Müşteriniz Veri Merkezi bağlantı penceresinde bilgilerini yazar, koşulları kabul eder ve Meta adımlarını tamamlar; numara **sizin hesabınıza** eklenir, ayrı üyelik açılmaz.
+- **Pencere betiği:** `https://verimerkezi.app/assets/connect/vm-connect.js` — `VMConnect.open({ url, onComplete, onClose })` ya da `data-vm-connect-url` özniteliği. Sonuç, oturumu açarken verdiğiniz `origin` kökenine `postMessage` ile bildirilir.
+- **Yeni webhook olayı `connect_session.completed`:** bağlanan numaralar, `reference` değeriniz ve müşterinin yazdığı işletme bilgileri. `*` aboneliğine dahil değildir.
+- **`number.status_changed`:** yeni `event` değerleri `CONNECTED_VIA_LINK` (bağlantı oturumuyla bağlandı; `connect_session_id` ve `reference` alanlarıyla) ve `ACTIVATED` (beklemedeki numara Meta tarafında etkinleşti).
+- Özellik, mesaj paketi satın almış hesaplarda kendiliğinden açıktır; diğer hesaplarda `403 feature_not_enabled`. Test anahtarıyla oturum açılamaz (`403 test_mode_unsupported`).
+- Yeni hata kodları: `feature_not_enabled`, `connect_session_not_found`, `connect_session_completed`, `connect_session_in_progress`, `too_many_open_sessions`, `invalid_json`.
+- **SDK'lar** 2.36.0: `createConnectSession`, `getConnectSession`, `listConnectSessions`, `cancelConnectSession` (Python'da `create_connect_session`, `get_connect_session`, `list_connect_sessions`, `cancel_connect_session`). **OpenAPI** 2.36.0 (`ConnectSession` şeması), **Postman** "12. Bağlantı oturumları" klasörü.
+
 ## [2.35.0] — 2026-11-13
 
 > CTWA Dönüşümleri (Conversions API for Business Messaging). Tamamen additive. Ayrıntı: [docs/15-ctwa-donusumleri.md](docs/15-ctwa-donusumleri.md).
