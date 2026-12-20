@@ -1,6 +1,7 @@
 """
-VeriMerkezi WhatsApp API — Python SDK (v2.36.0)
+VeriMerkezi WhatsApp API — Python SDK (v2.36.1)
 
+v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; list_templates'e phone_number_id / waba_id, list_media'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
 v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. create_connect_session(), get_connect_session(), list_connect_sessions(), cancel_connect_session() eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
 v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): send_conversion() ile
 Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır),
@@ -30,7 +31,7 @@ import os, re, time, uuid, hmac, hashlib
 import requests
 from urllib.parse import urlencode, quote
 
-__version__ = '2.36.0'
+__version__ = '2.36.1'
 VERSION = __version__
 
 
@@ -52,7 +53,16 @@ class VeriMerkeziClient:
         self.max_retries = max_retries
 
     def me(self) -> dict: return self._get('/me')
-    def numbers(self) -> dict: return self._get('/numbers')
+    # Süzgeçler isteğe bağlı (v2.36.1): status ('all' ya da tek durum), reference (bağlantı oturumundaki müşteri kimliğiniz), waba_id.
+    def numbers(self, status=None, reference=None, waba_id=None) -> dict:
+        params = {}
+        if status:
+            params['status'] = status
+        if reference is not None and reference != '':
+            params['reference'] = reference
+        if waba_id:
+            params['waba_id'] = waba_id
+        return self._get('/numbers' + ('?' + urlencode(params) if params else ''))
 
     def send_template(self, phone_number_id, to, template_name, language='tr', components=None) -> dict:
         return self._post('/messages', {
@@ -189,12 +199,14 @@ class VeriMerkeziClient:
         return self._get('/numbers/' + quote(str(phone_number_id)) + '/app-contacts/sync')
 
     # ── Şablon yönetimi (2026-09-23) ─────────────────────────────────
-    def list_templates(self, status=None, category=None, language=None, q=None, cursor=None, limit=None) -> dict:
+    def list_templates(self, status=None, category=None, language=None, q=None, cursor=None, limit=None, phone_number_id=None, waba_id=None) -> dict:
         """Şablonları listeler; tüm filtreler opsiyonel (status/category/language/q/cursor/limit).
 
         Argümansız çağrılabilir. Yanıt: {'templates': [...], 'has_more': ..., 'next_cursor': ...}.
         """
         params = {}
+        if phone_number_id: params['phone_number_id'] = phone_number_id
+        if waba_id: params['waba_id'] = waba_id
         if status:   params['status'] = status
         if category: params['category'] = category
         if language: params['language'] = language
@@ -289,12 +301,13 @@ class VeriMerkeziClient:
     # Webhook'taki data.media.media_id degerini dogrudan kullanin.
     # Depodaki dosya yollarina dogrudan HTTP erisimi KAPALIDIR.
 
-    def list_media(self, source=None, kind=None, cursor=None, limit=50) -> dict:
+    def list_media(self, source=None, kind=None, cursor=None, limit=50, phone_number_id=None) -> dict:
         """Medya kayitlarini listeler (yeniden eskiye)."""
         q = ['limit=' + str(int(limit))]
         if source: q.append('source=' + quote(str(source)))
         if kind:   q.append('kind=' + quote(str(kind)))
         if cursor: q.append('cursor=' + str(int(cursor)))
+        if phone_number_id: q.append('phone_number_id=' + quote(str(phone_number_id)))
         return self._get('/media?' + '&'.join(q))
 
     def media_info(self, media_id) -> dict:

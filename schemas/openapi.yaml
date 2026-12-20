@@ -22,7 +22,7 @@ info:
     API version 2.35.0 (2026-11-13) - 71 endpoints (+ HEAD /media/{media_id}); docs, OpenAPI, SDKs and Postman share this version.
     Since 2.35.0: CTWA Conversions API for Business Messaging - POST /conversions, GET /conversions, GET /conversions/click (scopes conversions:write / conversions:read).
     Documentation: https://api.verimerkezi.app/referans/
-  version: "2.36.0"
+  version: "2.36.1"
   contact:
     name: Veri Merkezi
     url: https://verimerkezi.app
@@ -698,6 +698,8 @@ components:
       type: object
       properties:
         id: { type: integer }
+        connect_session_id: { type: [string, "null"], description: "Connect session that connected this number (2.36.1); null when connected from the panel." }
+        reference: { type: [string, "null"], description: "Your reference given when creating that connect session (2.36.1)." }
         waba_id: { type: string }
         phone_number_id: { type: string }
         display_phone_number: { type: string }
@@ -937,6 +939,10 @@ paths:
       summary: List connected WhatsApp numbers
       tags: [Numbers]
       security: [{ BearerAuth: ["profile:read"] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [all, pending, active, disabled, banned, disconnected] }, description: "Default: active only." }
+        - { name: reference, in: query, schema: { type: string }, description: "Numbers connected through a connect session created with this reference (2.36.1)." }
+        - { name: waba_id, in: query, schema: { type: string }, description: "Numbers of this WhatsApp Business Account (2.36.1)." }
       responses:
         '200':
           description: OK

@@ -10,6 +10,7 @@
  *
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı (hesap ayarları, KVKK saklama/silme,
  * sandbox gelen mesaj, webhook secret döndürme)
+ * v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; listTemplates'e phone_number_id / waba_id, listMedia'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
  * v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. createConnectSession, getConnectSession, listConnectSessions, cancelConnectSession eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
  * v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): sendConversion() ile Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), listConversions() ve getCtwaClick() eklendi. Yeni kapsamlar conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.
  * v2.34.0 — 2026-11-08 — Webhook: message.content_available eklendi. Meta bir mesajı 131060 ("message currently unavailable") / type:"unsupported" yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik 1-2 sn sonra AYNI wamid ile bu olayda gelir; event.data.message, message.received ile aynı şekildedir (CTWA referral dahil). message.content_available / message.received / "*" olaylarına abone olan tüm webhook'lar alır. Webhook gövdesi olduğu gibi geçirilir; yeni metot gerekmez.
@@ -32,7 +33,7 @@
 
 const crypto = require('crypto');
 
-const VERSION = '2.36.0';
+const VERSION = '2.36.1';
 
 class VeriMerkeziException extends Error {
  constructor(message, statusCode = 0, errorCode = null, errorData = null) {
@@ -56,7 +57,15 @@ class VeriMerkeziClient {
  }
 
  me() { return this._get('/me'); }
- numbers() { return this._get('/numbers'); }
+ // Süzgeçler isteğe bağlı (v2.36.1): status ('all' ya da tek durum), reference (bağlantı oturumundaki müşteri kimliğiniz), wabaId.
+ numbers({ status, reference, wabaId } = {}) {
+  const q = new URLSearchParams();
+  if (status) q.set('status', status);
+  if (reference != null && reference !== '') q.set('reference', String(reference));
+  if (wabaId) q.set('waba_id', String(wabaId));
+  const s = q.toString();
+  return this._get('/numbers' + (s ? '?' + s : ''));
+ }
 
  sendTemplate(phoneNumberId, to, templateName, language = 'tr', components = []) {
  return this._post('/messages', {
@@ -193,8 +202,10 @@ class VeriMerkeziClient {
  // ── Şablon yönetimi (templates) ────────────────────────────────────────
  // listTemplates artık opsiyonel filtre alır (status/category/language/q/cursor/limit);
  // argümansız çağrı önceki gibi tüm şablonları döner.
- listTemplates({ status, category, language, q, cursor, limit } = {}) {
+ listTemplates({ status, category, language, q, cursor, limit, phoneNumberId, wabaId } = {}) {
  const params = new URLSearchParams();
+ if (phoneNumberId) params.set('phone_number_id', String(phoneNumberId));
+ if (wabaId) params.set('waba_id', String(wabaId));
  if (status) params.set('status', status);
  if (category) params.set('category', category);
  if (language) params.set('language', language);
@@ -274,8 +285,9 @@ class VeriMerkeziClient {
  // Webhook'taki data.media.media_id degerini dogrudan kullanin.
  // Depodaki dosya yollarina dogrudan HTTP erisimi KAPALIDIR.
 
- async listMedia({ source, kind, cursor, limit = 50 } = {}) {
+ async listMedia({ source, kind, cursor, limit = 50, phoneNumberId } = {}) {
  const q = new URLSearchParams({ limit: String(limit) });
+ if (phoneNumberId) q.set('phone_number_id', String(phoneNumberId));
  if (source) q.set('source', source);
  if (kind) q.set('kind', kind);
  if (cursor) q.set('cursor', String(cursor));

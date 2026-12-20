@@ -2,6 +2,16 @@
 
 Tüm önemli değişiklikler bu dosyada belgelenir. Format [Keep a Changelog](https://keepachangelog.com/) standardını takip eder.
 
+## [2.36.1] — 2026-12-20
+
+> Birden fazla işletmenin numarasını tek hesapta yönetenler için eşleme ve süzgeçler. Tamamen additive. Ayrıntı: [docs/16-baglanti-oturumlari.md](docs/16-baglanti-oturumlari.md) → "Birden fazla işletmeyle çalışma".
+
+### Eklenenler
+- **`GET /numbers`:** yanıtta `connect_session_id` ve `reference` (numaranın hangi müşteriniz için bağlandığı; panelden bağlanan numarada `null`). Yeni süzgeçler `?reference=` ve `?waba_id=`.
+- **`GET /templates`:** `?waba_id=` süzgeci. **`GET /media`:** `?phone_number_id=` süzgeci ve her kayıtta `phone_number_id`.
+- **`quality.changed` olayı:** `phone_number_id` ve `waba_id` alanları eklendi; `phone` ve `quality` değişmedi.
+- **SDK'lar** 2.36.1: `numbers()` süzgeç alır; `listTemplates` / `list_templates` için `phone_number_id` ve `waba_id`, `listMedia` / `list_media` için `phone_number_id`. Mevcut çağrılar aynı çalışır.
+
 ## [2.36.0] — 2026-12-20
 
 > Bağlantı oturumları: kendi müşterilerinize, yazılımınızın içinden WhatsApp numarası bağlatın. Tamamen additive. Ayrıntı: [docs/16-baglanti-oturumlari.md](docs/16-baglanti-oturumlari.md).

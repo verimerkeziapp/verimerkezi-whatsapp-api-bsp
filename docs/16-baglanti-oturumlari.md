@@ -1,6 +1,6 @@
 # 16 · Bağlantı Oturumları (müşterilerinize numara bağlatın)
 
-> API 2.36.0 · Güncel ve tam sürüm: <https://api.verimerkezi.app/baglanti-oturumlari.html> · Referans: <https://api.verimerkezi.app/referans/connect-sessions.html>
+> API 2.36.1 · Güncel ve tam sürüm: <https://api.verimerkezi.app/baglanti-oturumlari.html> · Referans: <https://api.verimerkezi.app/referans/connect-sessions.html>
 
 Yazılımınızı kullanan işletmelerin kendi WhatsApp numaralarını bağlaması gerekiyorsa, onları Veri Merkezi paneline göndermeniz gerekmez. Sunucunuz bir **bağlantı oturumu** açar, yazılımınız müşterinize Veri Merkezi bağlantı penceresini gösterir, müşteri adımları tamamlar ve numara **sizin hesabınıza** eklenir. Müşteriniz için ayrı üyelik açılmaz; numaranın mesajları sizin API anahtarınızla gönderilir ve sizin mesaj kredinizden düşer.
 
@@ -172,6 +172,72 @@ Kendi müşterilerinizle aranızdaki sözleşmede WhatsApp kullanımına ilişki
 | Müşteri aynı numarayı ikinci kez bağladı | Çift kayıt oluşmaz; mevcut numara yeniden yetkilendirilir. |
 | Hesabınızda numara hakkı sınırı var | Sınır doluysa bağlantı reddedilir (`line_limit_reached`). Varsayılan olarak numara sınırı yoktur. |
 | Numarayı sonradan ayırmak istiyorsunuz | `POST /numbers/{phone_number_id}/detach` kullanın. Oturumu iptal etmek bağlı numarayı ayırmaz. |
+
+## Birden fazla işletmeyle çalışma
+
+Hesabınıza 20 müşterinizin numarası bağlandıysa her biri ayrı bir numaradır ve her istekte hangisini kullanacağınızı siz seçersiniz. Numaraların mesajları, konuşmaları ve aramaları birbirinden ayrı tutulur; bazı kaynaklar ise hesabınızın tamamı için ortaktır. Tasarımınızı buna göre yapın.
+
+### Numarayı seçme ve müşterinizle eşleme
+
+- **Gönderim:** `POST /messages` isteğinde `phone_number_id` zorunludur. Mesaj o numaradan gider.
+- **Eşleme:** Oturumu açarken verdiğiniz `reference`, `GET /numbers` yanıtında her numarayla birlikte döner. `GET /numbers?reference=musteri-4821` yalnız o müşterinizin numaralarını verir.
+- **Geçmiş:** `GET /messages` her çağrıda tek numara ister (`phone_number_id` zorunlu). Bütün müşterileriniz için numara başına ayrı çağrı yapın.
+
+```bash
+curl "https://api.verimerkezi.app/wa/numbers?reference=musteri-4821" \
+  -H "Authorization: Bearer $VM_API_KEY"
+```
+
+```json
+{
+  "ok": true,
+  "numbers": [
+    { "phone_number_id": "1234567890", "waba_id": "1029384756", "display_phone_number": "+90 555 000 00 00",
+      "status": "active", "connect_session_id": "cs_3f9a1c2e7b4d5a6f8e0c1b2d", "reference": "musteri-4821" }
+  ]
+}
+```
+
+> **Not:** Eşlemeyi kendi veritabanınızda da saklayın (`phone_number_id` → müşteri kaydınız). Gelen her olayı bu tabloyla yönlendirirsiniz.
+
+### Gelen olayları ayırma
+
+Webhook aboneliği hesap düzeyindedir: bütün numaralarınızın olayları aynı adrese gelir. Hangi numaraya ait olduğunu olayın içindeki kimlikten anlarsınız.
+
+| Olay grubu | Taşıdığı kimlik |
+|---|---|
+| Mesaj, arama, uygulama rehberi, numara ve kalite olayları | `phone_number_id` |
+| Şablon olayları, `account.alert`, `account.review_changed`, `flow.status_changed` | `waba_id` |
+| `credit.low`, `credit.exhausted` | Yok; hesabın tamamı içindir |
+
+`waba_id` taşıyan olayları `GET /numbers?waba_id=…` ile numaraya ve müşterinize bağlayabilirsiniz. Her olayın tam yükü [webhook olayları referansında](https://api.verimerkezi.app/referans/webhook-olaylari.html) yazar.
+
+### Şablonlar her işletmenin kendi hesabındadır
+
+Şablon numaraya değil, numaranın bağlı olduğu WhatsApp işletme hesabına (WABA) aittir. Müşterileriniz ayrı işletmeler olduğu için her birinin şablonları ayrıdır ve Meta her birini ayrı onaylar.
+
+- Bir numaranın kullanabileceği şablonlar: `GET /templates?phone_number_id=…`
+- Şablon oluştururken `phone_number_id` ya da `waba_id` verin.
+- Aynı şablonu başka bir müşterinizde kullanmak için `POST /templates/{id}/copy` ile o işletme hesabına kopyalayın; kopya Meta onayına yeniden girer.
+- Şablon, gönderen numaranın işletme hesabında yoksa gönderim `template_not_in_waba` hatası verir.
+
+### Hesabın tamamı için ortak olanlar
+
+| Kaynak | Davranış | Ne yapmalısınız |
+|---|---|---|
+| Mesaj kredisi | Tek havuz. Bütün numaraların gönderimi aynı bakiyeden düşer; bakiye biterse hepsi `insufficient_credits` alır. | `credit.low` olayını izleyin. Müşteri başına tüketimi kendi sayacınızla ya da `GET /reports/summary` içindeki numara kırılımıyla izleyin. |
+| Hız sınırı | Anahtar ve hesap başınadır, numara başına değil. Bütün numaralar aynı dakikalık bütçeyi paylaşır. | Toplu gönderimleri kuyruğa alın; `429` yanıtında `Retry-After` süresince bekleyin. Daha yüksek sınır için bize yazın. |
+| Kişi rehberi | `GET /contacts` hesap genelidir; aynı telefon tek kayıttır. Müşterilerinizin kişileri bu listede ayrılmaz. | Müşteri başına kişi listesini kendi tarafınızda tutun. |
+| Abonelikten çıkanlar | Bir kişi numaralarınızdan birine RET yazdığında kayıt hesap genelinde tutulur. `contact.opt_out_changed` olayındaki `phone_number_id`, kişinin hangi numaraya yazdığını gösterir. | Olayı dinleyin ve pazarlama gönderiminden önce kendi listenizi denetleyin. |
+| API anahtarı | Hesaptaki bütün numaralara erişir. | Anahtarı yalnız kendi sunucunuzda tutun; müşterilerinize vermeyin. |
+| Hesap ayarları | `PATCH /account/settings` bütün numaralara uygulanır. | Tek numara için `PATCH /numbers/{phone_number_id}/settings` kullanın. |
+| Bildirimler | Şablon onayı, numara durumu ve kalite bildirimleri hesap sahibine, yani size gelir. | Müşterinize iletmeniz gerekenleri webhook olaylarından üretin. |
+
+Medya yüklerken (`POST /media`) dosyayı gönderimi yapacak numarayla yükleyin; `GET /media?phone_number_id=…` bir numaranın medyasını listeler.
+
+### Müşteriniz ayrılırsa
+
+`POST /numbers/{phone_number_id}/detach` numarayı hesabınızdan ayırır. Müşteriniz numarasını başka bir yerde kullanacaksa `purge_messages: true` ile ayırın; kayıtlar en geç 24 saatte silinir ve geri alınamaz. Kayıtları silinmemiş bir numara başka bir Veri Merkezi hesabına bağlanamaz.
 
 ## Sınırlar
 

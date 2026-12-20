@@ -13,6 +13,7 @@
  * v1.9.0 — 2026-09-23 — şablon yönetimi + webhook aboneliği + kredi olayları
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı: hesap ayarları, KVKK saklama/silme,
  *   sandbox gelen mesaj, webhook secret döndürme
+ * v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; listTemplates'e phone_number_id / waba_id, listMedia'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
  * v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. createConnectSession, getConnectSession, listConnectSessions, cancelConnectSession eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
  * v2.35.0 — 2026-11-13 — CTWA Dönüşümleri (Conversions API for Business Messaging): sendConversion() ile Click-to-WhatsApp satışları Meta'ya bildirilir (ctwa_clid ile; vermezseniz `to` için yakalanan kullanılır), listConversions() ve ctwaClick() eklendi. Yeni kapsamlar conversions:write / conversions:read. İletim için numaranın Meta anahtarında whatsapp_business_manage_events izni gerekir.
  * v2.34.0 — 2026-11-08 — Webhook: message.content_available eklendi. Meta bir mesajı 131060 ("message currently unavailable") / type:"unsupported" yer tutucusuyla verdiğinde (özellikle CTWA ilk mesajları), gerçek içerik 1-2 sn sonra AYNI wamid ile bu olayda gelir; $event['data']['message'], message.received ile aynı şekildedir (CTWA referral dahil). message.content_available / message.received / "*" olaylarına abone olan tüm webhook'lar alır. Webhook gövdesi olduğu gibi geçirilir; yeni metot gerekmez.
@@ -37,7 +38,7 @@ namespace VeriMerkezi;
 
 class VeriMerkeziClient
 {
- public const VERSION = '2.36.0';
+ public const VERSION = '2.36.1';
 
  private string $apiKey;
  private string $baseUrl;
@@ -60,7 +61,15 @@ class VeriMerkeziClient
  }
 
  public function me(): array { return $this->get('/me'); }
- public function numbers(): array { return $this->get('/numbers'); }
+ // $filtre isteğe bağlı (v2.36.1): status ('all' ya da tek durum), reference (bağlantı oturumundaki müşteri kimliğiniz), waba_id.
+ public function numbers(array $filtre = []): array
+ {
+  $q = [];
+  foreach (['status', 'reference', 'waba_id'] as $k) {
+   if (isset($filtre[$k]) && $filtre[$k] !== '') { $q[$k] = (string) $filtre[$k]; }
+  }
+  return $this->get('/numbers' . ($q ? '?' . http_build_query($q) : ''));
+ }
 
  public function sendTemplate(string $phoneNumberId, string $to, string $templateName, string $language = 'tr', array $components = []): array
  {
@@ -249,7 +258,7 @@ class VeriMerkeziClient
  public function listTemplates(array $filters = []): array
  {
  $q = [];
- foreach (['status', 'category', 'language', 'q', 'cursor'] as $k) {
+ foreach (['status', 'category', 'language', 'q', 'cursor', 'phone_number_id', 'waba_id'] as $k) {
  if (!empty($filters[$k])) { $q[$k] = (string) $filters[$k]; }
  }
  if (isset($filters['limit'])) { $q['limit'] = (int) $filters['limit']; }
@@ -267,7 +276,7 @@ class VeriMerkeziClient
  public function listMedia(array $filtre = []): array
  {
  $q = ['limit' => (int) ($filtre['limit'] ?? 50)];
- foreach (['source', 'kind'] as $k) {
+ foreach (['source', 'kind', 'phone_number_id'] as $k) {
  if (!empty($filtre[$k])) { $q[$k] = (string) $filtre[$k]; }
  }
  if (!empty($filtre['cursor'])) { $q['cursor'] = (int) $filtre['cursor']; }
