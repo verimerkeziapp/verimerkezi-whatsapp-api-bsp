@@ -2,6 +2,19 @@
 
 Tüm önemli değişiklikler bu dosyada belgelenir. Format [Keep a Changelog](https://keepachangelog.com/) standardını takip eder.
 
+## [2.38.0] — 2026-12-22
+
+> Çok işletmeli hesapta şablon yönetimi. Şablon işletme hesabına (WABA) aittir; bir işletmede onaylanan şablon diğer işletmelerin numaralarından gönderilemez. Bu sürüm aynı şablonu bütün işletmelere tek istekle açmayı sağlar.
+
+### Davranış değişikliği
+- **`POST /messages`:** şablon gönderen numaranın işletme hesabında yok ama hesabınızın başka bir işletmesinde varsa istek Meta'ya gitmeden `422 template_not_in_business` döner; kredi düşmez. Yanıtta `waba_id` ve `available_in_waba_ids` gelir. Karar verilmeden önce o işletmenin şablonları Meta'dan yeniden okunur; yeni onaylanan şablon bu yüzden engellenmez. Tek işletmeli hesaplar etkilenmez.
+
+### Eklenenler
+- **`POST /templates/{id}/copy` toplu kopyalama:** `all_businesses: true` (hesabın diğer bütün işletmeleri) ya da `waba_ids` (en çok 50). Şablon her işletmede aynı ad, dil ve içerikle oluşturulup Meta onayına gönderilir. Yanıt `200`: `summary` (`created`, `exists`, `skipped`, `failed`) ve işletme başına `results`. Bir işletmedeki hata diğerlerini durdurmaz; isteği yinelemek güvenlidir (açılmış olanlar `exists` döner). Tek işletmeye kopyalama eskisi gibi çalışır.
+- **`POST /templates/sync`, `GET /templates?refresh=1`:** `waba_id` ile yalnız o işletme eşitlenir. Eskiden `waba_id` yok sayılıyor, bütün işletmeler eşitleniyordu.
+- Yeni hata kodu: `template_not_in_business`.
+- **SDK'lar** 2.38.0: `copyTemplateToBusinesses` / `copy_template_to_businesses`; `syncTemplates` / `sync_templates` için `wabaId`. **OpenAPI** ve **Postman** 2.38.0.
+
 ## [2.37.0] — 2026-12-20
 
 > Çok işletmeli hesaplar: birden fazla işletmenin numarasını tek hesapta yönetenler için ayrıştırma. Ayrıntı: [docs/16-baglanti-oturumlari.md](docs/16-baglanti-oturumlari.md) → "Birden fazla işletmeyle çalışma".

@@ -13,6 +13,7 @@
  * v1.9.0 — 2026-09-23 — şablon yönetimi + webhook aboneliği + kredi olayları
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı: hesap ayarları, KVKK saklama/silme,
  *   sandbox gelen mesaj, webhook secret döndürme
+ * v2.38.0 — 2026-12-22 — Çok işletmeli hesapta şablon: copyTemplate toplu kopyalama (all_businesses / waba_ids → işletme başına sonuç), syncTemplates waba_id alır; POST /messages yanlış işletmenin şablonunda 422 template_not_in_business döner
  * v2.37.0 — 2026-12-20 — Çok işletmeli hesaplar: abonelikten çıkış işletme bazında (contact.opt_out_changed → scope, waba_id; listOptedOutContacts), privacyErasure scope ('account' | 'number'), listContacts ve listConversions için numara süzgeci, createWebhook için numara süzgeci (phone_number_ids), numberSettings → credit_limit_monthly, detachNumber yanıtında meta. Yeni hatalar: recipient_opted_out (422), number_credit_limit_reached (402), number_not_allowed / phone_number_id_required / key_restricted (403, numaraya kısıtlı anahtar). Geriye dönük uyumlu.
  * v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; listTemplates'e phone_number_id / waba_id, listMedia'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
  * v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. createConnectSession, getConnectSession, listConnectSessions, cancelConnectSession eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
@@ -39,7 +40,7 @@ namespace VeriMerkezi;
 
 class VeriMerkeziClient
 {
- public const VERSION = '2.37.0';
+ public const VERSION = '2.38.0';
 
  private string $apiKey;
  private string $baseUrl;
@@ -430,7 +431,14 @@ class VeriMerkeziClient
  public function validateTemplate(array $data): array { return $this->post('/templates/validate', $data); }
 
  /** Şablonları Meta'dan ŞİMDİ senkronlar (WABA başına dakikada 1; sınırda 429 sync_rate_limited). phone_number_id opsiyonel. */
- public function syncTemplates(?string $phoneNumberId = null): array { return $this->post('/templates/sync', $phoneNumberId ? ['phone_number_id' => $phoneNumberId] : []); }
+ public function syncTemplates(?string $phoneNumberId = null, ?string $wabaId = null): array
+ {
+  // $wabaId (v2.38.0): yalnız o işletme hesabı eşitlenir.
+  $body = [];
+  if ($phoneNumberId) { $body['phone_number_id'] = $phoneNumberId; }
+  if ($wabaId) { $body['waba_id'] = $wabaId; }
+  return $this->post('/templates/sync', $body);
+ }
 
  /** Tek bir şablonu bileşenleriyle birlikte döner. */
  public function getTemplate(int $id): array { return $this->get('/templates/' . $id); }
@@ -461,6 +469,15 @@ class VeriMerkeziClient
 
  /** Şablonu yeni ad/dil ile kopyalar (POST /templates/{id}/copy). $data: name (zorunlu), language, category, components, waba_id, header_media_ref … */
  public function copyTemplate(int $id, array $data): array { return $this->post('/templates/' . $id . '/copy', $data); }
+
+ /**
+  * Şablonu aynı ad ve içerikle birden çok işletme hesabına açar (v2.38.0). $wabaIds null ise hesabın diğer bütün işletmeleri.
+  * Dönen: summary (created, exists, skipped, failed) + results (işletme başına waba_id, result, template_id, status, code, message).
+  */
+ public function copyTemplateToBusinesses(int $id, ?array $wabaIds = null): array
+ {
+  return $this->post('/templates/' . $id . '/copy', $wabaIds === null ? ['all_businesses' => true] : ['waba_ids' => array_values($wabaIds)]);
+ }
 
  /**
   * Medya başlıklı şablon için örnek dosyayı yükler (POST /templates/media) → header_handle + header_media_ref.

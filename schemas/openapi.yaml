@@ -22,7 +22,7 @@ info:
     API version 2.35.0 (2026-11-13) - 71 endpoints (+ HEAD /media/{media_id}); docs, OpenAPI, SDKs and Postman share this version.
     Since 2.35.0: CTWA Conversions API for Business Messaging - POST /conversions, GET /conversions, GET /conversions/click (scopes conversions:write / conversions:read).
     Documentation: https://api.verimerkezi.app/referans/
-  version: "2.37.0"
+  version: "2.38.0"
   contact:
     name: Veri Merkezi
     url: https://verimerkezi.app
@@ -1116,7 +1116,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         '422':
-          description: Validation or Meta error
+          description: |
+            Validation or Meta error. template_not_in_business (2.38.0): the template does not exist in the
+            sender number's WhatsApp Business Account but exists in another business of the account; the error
+            carries waba_id and available_in_waba_ids, nothing is sent and no credit is used.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1618,6 +1621,7 @@ paths:
               type: object
               properties:
                 phone_number_id: { type: string, description: "Only sync this number's WABA; omit for all active WABAs" }
+                waba_id: { type: string, description: "Only sync this WhatsApp Business Account (2.38.0). 404 number_not_found if not yours." }
       responses:
         '200':
           description: synced
@@ -1749,6 +1753,13 @@ paths:
         `components` overrides them (e.g. a translation). The footer is copied as is (optout_footer defaults to
         false). Missing VM copy of a media header -> 422 invalid_request field=header_media_ref (upload with
         POST /templates/media first). Response and errors as POST /templates. Test keys: 202, id 0.
+
+        Bulk copy (2.38.0): send `all_businesses: true` or `waba_ids` to open the same template (same name,
+        language and content) in several WhatsApp Business Accounts with one request. The response is then 200
+        with one result per business: created | exists | skipped | failed. A failure in one business does not
+        stop the others. Content-changing fields (components, language, category, waba_id, phone_number_id,
+        header_media_ref, header_media_url) are rejected in bulk mode. Each business is a separate Meta call,
+        so allow a long client timeout; repeating the request is safe (already created ones return exists).
       tags: [Templates]
       operationId: copyTemplate
       security: [{ BearerAuth: ["templates:write"] }]
@@ -1760,9 +1771,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name]
               properties:
-                name: { type: string }
+                name: { type: string, description: "Required for a single copy; optional in bulk mode (defaults to the source name)." }
+                all_businesses: { type: boolean, description: "Bulk (2.38.0): copy to every other active business of the account. Not together with waba_ids." }
+                waba_ids: { type: array, items: { type: string }, maxItems: 50, description: "Bulk (2.38.0): target WhatsApp Business Accounts." }
                 language: { type: string, example: en_US }
                 category: { type: string, enum: [MARKETING, UTILITY, AUTHENTICATION] }
                 waba_id: { type: string }
@@ -1773,6 +1785,35 @@ paths:
                 message_send_ttl_seconds: { type: integer }
                 cta_url_link_tracking_opted_out: { type: boolean }
       responses:
+        '200':
+          description: Bulk copy result (2.38.0)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  source_template_id: { type: integer }
+                  name: { type: string }
+                  language: { type: string }
+                  summary:
+                    type: object
+                    properties:
+                      created: { type: integer }
+                      exists: { type: integer }
+                      skipped: { type: integer }
+                      failed: { type: integer }
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        waba_id: { type: string }
+                        result: { type: string, enum: [created, exists, skipped, failed] }
+                        template_id: { type: [integer, "null"] }
+                        status: { type: [string, "null"] }
+                        code: { type: [string, "null"], description: "template_exists / source_business / number_not_found / template_invalid / template_rejected / template_copy_failed" }
+                        message: { type: [string, "null"] }
         '202':
           description: Accepted (status PENDING)
           content:

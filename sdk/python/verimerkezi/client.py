@@ -1,6 +1,7 @@
 """
-VeriMerkezi WhatsApp API — Python SDK (v2.37.0)
+VeriMerkezi WhatsApp API — Python SDK (v2.38.0)
 
+v2.38.0 — 2026-12-22 — Çok işletmeli hesapta şablon: copy_template toplu kopyalama (all_businesses / waba_ids → işletme başına sonuç), sync_templates waba_id alır; POST /messages yanlış işletmenin şablonunda 422 template_not_in_business döner
 v2.37.0 — 2026-12-20 — Çok işletmeli hesaplar: abonelikten çıkış işletme bazında (contact.opt_out_changed → scope, waba_id; list_opted_out_contacts), privacy_erasure scope ('account' | 'number'), list_contacts ve list_conversions için numara süzgeci, create_webhook için numara süzgeci (phone_number_ids), number_settings → credit_limit_monthly, detach_number yanıtında meta. Yeni hatalar: recipient_opted_out (422), number_credit_limit_reached (402), number_not_allowed / phone_number_id_required / key_restricted (403, numaraya kısıtlı anahtar). Geriye dönük uyumlu.
 v2.36.1 — 2026-12-20 — Çok numaralı kullanım: numbers() süzgeç alır (status, reference, waba_id) ve yanıtta connect_session_id + reference döner; list_templates'e phone_number_id / waba_id, list_media'ya phone_number_id süzgeci eklendi. quality.changed olayına phone_number_id ve waba_id eklendi.
 v2.36.0 — 2026-12-20 — Bağlantı oturumları: kendi müşterilerinize yazılımınızın içinden WhatsApp numarası bağlatın; numara sizin hesabınıza eklenir. create_connect_session(), get_connect_session(), list_connect_sessions(), cancel_connect_session() eklendi. Yeni olay connect_session.completed ('*' kapsamaz); number.status_changed'de yeni event değeri CONNECTED_VIA_LINK. Özellik mesaj paketi satın almış hesaplarda açıktır (403 feature_not_enabled).
@@ -32,7 +33,7 @@ import os, re, time, uuid, hmac, hashlib
 import requests
 from urllib.parse import urlencode, quote
 
-__version__ = '2.37.0'
+__version__ = '2.38.0'
 VERSION = __version__
 
 
@@ -245,9 +246,13 @@ class VeriMerkeziClient:
         """Şablonu Meta'ya GÖNDERMEDEN doğrular. {'ok': True, 'valid': True, ...} döner."""
         return self._post('/templates/validate', data)
 
-    def sync_templates(self, phone_number_id=None) -> dict:
-        """Şablonları Meta'dan ŞİMDİ senkronlar (WABA başına dakikada 1; sınırda 429 sync_rate_limited)."""
-        return self._post('/templates/sync', {'phone_number_id': phone_number_id} if phone_number_id else {})
+    def sync_templates(self, phone_number_id=None, waba_id=None) -> dict:
+        """Şablonları Meta'dan ŞİMDİ senkronlar (WABA başına dakikada 1; sınırda 429 sync_rate_limited).
+        waba_id (v2.38.0): yalnız o işletme hesabı eşitlenir."""
+        body = {}
+        if phone_number_id: body['phone_number_id'] = phone_number_id
+        if waba_id: body['waba_id'] = waba_id
+        return self._post('/templates/sync', body)
 
     def get_template(self, template_id) -> dict:
         """Tek şablonun tüm ayrıntısını (components dahil) döner. Yoksa template_not_found."""
@@ -285,6 +290,12 @@ class VeriMerkeziClient:
         """Şablonu yeni ad/dil ile kopyalar (POST /templates/{id}/copy). data: name (zorunlu), language, category,
         components, waba_id, header_media_ref …"""
         return self._post('/templates/' + str(int(template_id)) + '/copy', data)
+
+    def copy_template_to_businesses(self, template_id, waba_ids=None) -> dict:
+        """Şablonu aynı ad ve içerikle birden çok işletme hesabına açar (v2.38.0). waba_ids None ise hesabın
+        diğer bütün işletmeleri. Dönen: summary (created, exists, skipped, failed) + results (işletme başına sonuç)."""
+        body = {'all_businesses': True} if waba_ids is None else {'waba_ids': list(waba_ids)}
+        return self._post('/templates/' + str(int(template_id)) + '/copy', body)
 
     def upload_template_media(self, source, format=None, waba_id=None, phone_number_id=None, mime_type=None) -> dict:
         """Medya başlıklı şablon için örnek dosyayı yükler (POST /templates/media).
