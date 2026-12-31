@@ -13,6 +13,7 @@
  * v1.9.0 — 2026-09-23 — şablon yönetimi + webhook aboneliği + kredi olayları
  * v2.19.1 — 2026-10-08 — API 2.19.1 ile hizalandı: hesap ayarları, KVKK saklama/silme,
  *   sandbox gelen mesaj, webhook secret döndürme
+ * v2.38.2 — 2027-01-01 — Telefondan, kullanıcı adıyla yazan alıcıya gönderilen mesajlar artık mesaj geçmişinde (GET /messages) yer alır.
  * v2.38.1 — 2026-12-31 — RET yazan alıcıya tek çıkış onayı: platform onayından sonraki 2 dakikada gönderilen çıkış onayı metni Meta'ya iletilmez, 200 + duplicate_of_platform_confirmation: true döner, kredi düşmez
  * v2.38.0 — 2026-12-22 — Çok işletmeli hesapta şablon: copyTemplate toplu kopyalama (all_businesses / waba_ids → işletme başına sonuç), syncTemplates waba_id alır; POST /messages yanlış işletmenin şablonunda 422 template_not_in_business döner
  * v2.37.0 — 2026-12-20 — Çok işletmeli hesaplar: abonelikten çıkış işletme bazında (contact.opt_out_changed → scope, waba_id; listOptedOutContacts), privacyErasure scope ('account' | 'number'), listContacts ve listConversions için numara süzgeci, createWebhook için numara süzgeci (phone_number_ids), numberSettings → credit_limit_monthly, detachNumber yanıtında meta. Yeni hatalar: recipient_opted_out (422), number_credit_limit_reached (402), number_not_allowed / phone_number_id_required / key_restricted (403, numaraya kısıtlı anahtar). Geriye dönük uyumlu.
@@ -41,7 +42,7 @@ namespace VeriMerkezi;
 
 class VeriMerkeziClient
 {
- public const VERSION = '2.38.1';
+ public const VERSION = '2.38.2';
 
  private string $apiKey;
  private string $baseUrl;

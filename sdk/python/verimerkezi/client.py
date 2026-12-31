@@ -1,6 +1,7 @@
 """
-VeriMerkezi WhatsApp API — Python SDK (v2.38.1)
+VeriMerkezi WhatsApp API — Python SDK (v2.38.2)
 
+v2.38.2 — 2027-01-01 — Telefondan, kullanıcı adıyla yazan alıcıya gönderilen mesajlar artık mesaj geçmişinde (GET /messages) yer alır.
 v2.38.1 — 2026-12-31 — RET yazan alıcıya tek çıkış onayı: platform onayından sonraki 2 dakikada gönderilen çıkış onayı metni Meta'ya iletilmez, 200 + duplicate_of_platform_confirmation: true döner, kredi düşmez
 v2.38.0 — 2026-12-22 — Çok işletmeli hesapta şablon: copy_template toplu kopyalama (all_businesses / waba_ids → işletme başına sonuç), sync_templates waba_id alır; POST /messages yanlış işletmenin şablonunda 422 template_not_in_business döner
 v2.37.0 — 2026-12-20 — Çok işletmeli hesaplar: abonelikten çıkış işletme bazında (contact.opt_out_changed → scope, waba_id; list_opted_out_contacts), privacy_erasure scope ('account' | 'number'), list_contacts ve list_conversions için numara süzgeci, create_webhook için numara süzgeci (phone_number_ids), number_settings → credit_limit_monthly, detach_number yanıtında meta. Yeni hatalar: recipient_opted_out (422), number_credit_limit_reached (402), number_not_allowed / phone_number_id_required / key_restricted (403, numaraya kısıtlı anahtar). Geriye dönük uyumlu.
@@ -34,7 +35,7 @@ import os, re, time, uuid, hmac, hashlib
 import requests
 from urllib.parse import urlencode, quote
 
-__version__ = '2.38.1'
+__version__ = '2.38.2'
 VERSION = __version__
 
 

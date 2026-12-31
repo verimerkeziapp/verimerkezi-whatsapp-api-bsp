@@ -22,7 +22,7 @@ info:
     API version 2.35.0 (2026-11-13) - 71 endpoints (+ HEAD /media/{media_id}); docs, OpenAPI, SDKs and Postman share this version.
     Since 2.35.0: CTWA Conversions API for Business Messaging - POST /conversions, GET /conversions, GET /conversions/click (scopes conversions:write / conversions:read).
     Documentation: https://api.verimerkezi.app/referans/
-  version: "2.38.1"
+  version: "2.38.2"
   contact:
     name: Veri Merkezi
     url: https://verimerkezi.app

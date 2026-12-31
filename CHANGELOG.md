@@ -2,6 +2,13 @@
 
 Tüm önemli değişiklikler bu dosyada belgelenir. Format [Keep a Changelog](https://keepachangelog.com/) standardını takip eder.
 
+## [2.38.2] — 2027-01-01
+
+> Telefondan, kullanıcı adıyla yazan alıcıya gönderilen mesajlar mesaj geçmişinde.
+
+### Düzeltme
+- **`GET /messages`:** WhatsApp Business uygulamasından (telefondan), WhatsApp'a yalnız kullanıcı adıyla yazan bir alıcıya gönderilen mesajlar mesaj geçmişine kaydedilmiyordu. `message.echo` olayı gönderiliyordu ama mesaj listede görünmüyordu. Artık bu mesajlar da kaydedilir; listede `to` boş, `user_id` dolu olarak döner. İstek ve yanıt biçimi değişmedi.
+
 ## [2.38.1] — 2026-12-31
 
 > RET yazan alıcıya tek çıkış onayı.
