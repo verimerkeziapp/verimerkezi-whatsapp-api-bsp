@@ -2,6 +2,13 @@
 
 Tüm önemli değişiklikler bu dosyada belgelenir. Format [Keep a Changelog](https://keepachangelog.com/) standardını takip eder.
 
+## [2.38.1] — 2026-12-31
+
+> RET yazan alıcıya tek çıkış onayı.
+
+### Davranış değişikliği
+- **`POST /messages`:** alıcı RET yazdığında çıkış onayını platform kendisi gönderir. Bağlı yazılım aynı alıcıya sonraki 2 dakika içinde kendi çıkış onayı metnini de gönderirse alıcıya iki onay gidiyordu. Artık bu ikinci metin Meta'ya iletilmez; istek hata vermez, `200` döner ve yanıtta platformun gönderdiği onay mesajının `id` ve `wamid` değerleri ile `duplicate_of_platform_confirmation: true` alanı gelir. Kredi düşmez (`credits_consumed: 0`). Yalnız çıkış onayı niteliğindeki kısa düz metinler etkilenir; şablon, medya ve diğer metinler eskisi gibi gönderilir.
+
 ## [2.38.0] — 2026-12-22
 
 > Çok işletmeli hesapta şablon yönetimi. Şablon işletme hesabına (WABA) aittir; bir işletmede onaylanan şablon diğer işletmelerin numaralarından gönderilemez. Bu sürüm aynı şablonu bütün işletmelere tek istekle açmayı sağlar.

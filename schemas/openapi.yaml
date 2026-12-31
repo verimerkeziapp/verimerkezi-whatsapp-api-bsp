@@ -22,7 +22,7 @@ info:
     API version 2.35.0 (2026-11-13) - 71 endpoints (+ HEAD /media/{media_id}); docs, OpenAPI, SDKs and Postman share this version.
     Since 2.35.0: CTWA Conversions API for Business Messaging - POST /conversions, GET /conversions, GET /conversions/click (scopes conversions:write / conversions:read).
     Documentation: https://api.verimerkezi.app/referans/
-  version: "2.38.0"
+  version: "2.38.1"
   contact:
     name: Veri Merkezi
     url: https://verimerkezi.app
@@ -970,6 +970,9 @@ paths:
         CTA URL button (`cta_url`) and location request (`location_request_message`), Meta format. Free-form (24h window;
         outside it Meta 131047 -> 422 meta_send_failed and the credit is refunded), 1 credit. Invalid -> 422 invalid_interactive
         with `field`. The customer's choice arrives in message.received as `data.interactive` (see InboundInteractive) and `data.button`.
+        Opt-out confirmation (2.38.1): when a recipient writes RET the platform sends the opt-out confirmation itself. A plain
+        text that is an opt-out confirmation, sent to the same recipient within 2 minutes after it, is not forwarded to Meta:
+        the call returns 200 with the platform confirmation's `id`/`wamid`, `duplicate_of_platform_confirmation: true` and no credit is used.
       tags: [Messages]
       security: [{ BearerAuth: ["messages:send"] }]
       parameters:
